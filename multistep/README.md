@@ -125,3 +125,20 @@ for scheme in nominal half-step tighter; do
     python -m multistep.replay_variants "$parent" "$out" --scheme "$scheme"
 done
 ```
+
+## 将已锁定的网络导出为 NumPy 权重
+
+可在本机对照逐点输出，无需启动 TORAX。导出器只解析已校验快照的数值缓冲区，核对参数树摘要，再按原 3,247 个验证点复算辅助损失，与训练日志比较。所有导出文件放在独立目录。只完成首轮时去掉 `--extend` 和 `--structures`，只完成第一阶段时去掉 `--structures`。
+
+```bash
+export_dir=/path/to/portable
+python -m multistep.export_points "$parent" "$export_dir" --extend --structures "$out"
+python "$export_dir/point_model.py" "$export_dir/multi8.npz" \
+    coursework/data/point_val.npz "$export_dir/validation-predictions.npz"
+```
+
+`B.npz` 是共同起点，`multi8.npz` 等对应各方法按 19 MW 选中的权重。导出结构对照时也会写出 `residual.npz`、`layernorm.npz` 和 `layernorm_residual.npz`。原 MLP 直接使用第一阶段的对应文件。模型包含 8 个子网的缩放、参数及结构信息。请保留随附的 QLKNN 许可和原始引用。
+
+- 自备输入使用 `np.savez` 保存有限实数矩阵 `X` 和字符串数组 `feature_names`。列顺序为 `Zeff, Ati, Ate, An, q, smag, x, Ti_Te, logNustar`，最后一列是以 10 为底的对数。输入与归档同量纲，不要预先做网络标准化。
+- 输出文件包含 `prediction` 和 `output_names`。8 列依次为 `qi_itg, qe_itg, pfe_itg, qe_tem, qi_tem, pfe_tem, qe_etg, gamma_max`，保留原版主通量截断和比值重建。该接口只计算局部输出。连续轨迹还需要 TORAX 的状态、后处理量和求解器。
+- 正式预测完成后，可在新的导出目录给导出命令加 `--with-test`，补充报告 4,000 个独立逐点测试样本。仅在模型锁定后使用，不能据此更换权重。`points.csv` 中的通道 MSE 用训练尺度归一化，`loss` 为训练时已经乘 0.1 的辅助项。轨迹评分和逐点损失分开解释。
