@@ -36,6 +36,7 @@ from multistep.protocol import (
     select,
     starts,
 )
+from multistep.report import coverage, decompose
 from multistep.selection import lock, validate_steps
 
 
@@ -80,6 +81,14 @@ class Design(unittest.TestCase):
         self.archive["point"][11, 0] += 1
         with self.assertRaises(AssertionError):
             schedule(self.archive)
+
+    def test_coverage_counts_every_label(self):
+        rows = coverage(self.arrays)
+        self.assertEqual([r["labels_2_20"] for r in rows], [57, 75, 131, 192])
+        self.assertEqual([r["last_label_s"] for r in rows], [80, 68, 72, 80])
+        for row in rows:
+            self.assertEqual(sum(n for k, n in row.items() if k.startswith("labels_")), 120 * row["k"])
+            self.assertEqual([row[f"windows_{p}MW"] for p in TRAIN], [39, 40, 41])
 
     def test_masks_and_loss_weights(self):
         for k in (2, 4, 8):
@@ -208,6 +217,27 @@ class PhysicsMetrics(unittest.TestCase):
         self.assertAlmostEqual(scores["ti_keV"], r.scales[0] / 2)
         self.assertAlmostEqual(perturbed.ensemble(r).score()[0]["score"], 1 / 48)
         self.assertAlmostEqual(pooled([scores, r.score()[0]])["score"], 1 / 24)
+
+    def test_error_breakdown_squares_before_pooling(self):
+        rows, frames = [], []
+        for p, amount in [(17, 1.0), (21, 2.0), (23, 3.0)]:
+            for method, scale in [("first", amount), ("second", 0.0)]:
+                y = self.profiles.reference.copy()
+                y[1:11, :, 0] += scale * self.profiles.scales[0]
+                metrics, trace = replace(self.profiles, prediction=y).score()
+                rows.append(dict(method=method, power=p, **metrics))
+                frames.extend(
+                    dict(method=method, power=p, time_s=2 * (i + 1), score=value)
+                    for i, value in enumerate(trace)
+                )
+        delta = (1 + 4 + 9) / (12 * 3)
+        contrast = dict(baseline="first", method="second", delta=delta, early_delta=4 * delta, late_delta=0.0)
+        row = decompose(contrast, rows, frames, self.profiles.scales)
+        self.assertAlmostEqual(row["ion"], delta)
+        self.assertAlmostEqual(row["early"], delta)
+        self.assertEqual(row["electron"], 0.0)
+        self.assertEqual(row["lower_score_frames"], 30)
+        self.assertEqual(row["lower_score_powers"], 3)
 
     def test_alignment_guards(self):
         r = self.profiles

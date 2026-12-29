@@ -20,8 +20,19 @@ from .files import (
     table,
     write,
 )
-from .metrics import Profiles, pooled, volume_weights
-from .protocol import CANDIDATES, EVAL_CAP, FIRST, FULL, TEST, TIMES, Method, require
+from .metrics import RMSE, UNITS, Profiles, pooled, volume_weights
+from .protocol import (
+    CANDIDATES,
+    EVAL_CAP,
+    FIRST,
+    FULL,
+    TEST,
+    TIMES,
+    TRAIN,
+    Method,
+    require,
+    starts,
+)
 from .selection import lock, validate_steps
 
 
@@ -179,6 +190,68 @@ def contrasts(rows: list[dict], base: str, other: str) -> dict:
     )
 
 
+def coverage(arrays: dict) -> list[dict]:
+    """Count labels, including the 21 revisited origins, independent of model scores."""
+    released = load_arrays(EX / "checks/paired_schedule.npz")
+    old = np.array(starts(2, common=False))[released["windows"]]
+    rows = []
+    for name, k, origins in [
+        ("published117", 2, old),
+        *(("common99", k, arrays["starts"]) for k in (2, 4, 8)),
+    ]:
+        stamps = origins[:, 1:] + 2 * np.arange(1, k + 1)
+        counts = np.histogram(stamps, [1, 21, 41, 61, 81])[0].tolist()
+        rows.append(
+            dict(
+                protocol=name,
+                k=k,
+                origins=len(set(map(tuple, origins))),
+                **{f"windows_{p}MW": int((origins[:, 0] == p).sum()) for p in TRAIN},
+                mean_start_s=float(origins[:, 1].mean()),
+                last_label_s=int(stamps.max()),
+                labels_2_20=counts[0],
+                labels_22_40=counts[1],
+                labels_42_60=counts[2],
+                labels_62_80=counts[3],
+                early_fraction=counts[0] / stamps.size,
+                scheduled_resets=int(arrays["reset"][:, : k - 1].sum()) if name == "common99" else None,
+            )
+        )
+    return rows
+
+
+def decompose(contrast: dict, by_power: list[dict], frames: list[dict], scales: np.ndarray) -> dict:
+    """Two exact additive decompositions of a score improvement, no independence assumption."""
+    keys = (contrast["baseline"], contrast["method"])
+    terms = []
+    traces = []
+    for name in keys:
+        # Square each power's RMSE before averaging across powers.
+        group = [next(r for r in by_power if r["power"] == mw and r["method"] == name) for mw in TEST]
+        rms = np.array([[r[k] for k in RMSE] for r in group])
+        terms.append(((rms * UNITS / scales) ** 2).mean(axis=0) / 3)
+        values = {(r["power"], r["time_s"]): r["score"] for r in frames if r["method"] == name}
+        traces.append(np.array([[values[p, t] for t in TIMES[1:]] for p in TEST]))
+    channels = terms[0] - terms[1]
+    delta = traces[0] - traces[1]
+    early = contrast["early_delta"] / 4
+    late = 3 * contrast["late_delta"] / 4
+    np.testing.assert_allclose([channels.sum(), early + late, delta.mean()], contrast["delta"], atol=1e-13)
+    return dict(
+        baseline=keys[0],
+        method=keys[1],
+        delta=contrast["delta"],
+        ion=float(channels[0]),
+        electron=float(channels[1]),
+        density=float(channels[2]),
+        early=early,
+        late=late,
+        lower_score_powers=int(np.sum(delta.mean(axis=1) > 0)),
+        lower_score_frames=int(np.sum(delta > 0)),
+        equal_frames=int(np.sum(delta == 0)),
+    )
+
+
 def summarize(out: Path, extend: bool, *, plot: bool) -> dict:
     stage = "full" if extend else "first"
     choices = lock(out, extend, verify_only=True)["records"]
@@ -317,6 +390,8 @@ def summarize(out: Path, extend: bool, *, plot: bool) -> dict:
         contrasts=differences,
         contrasts_by_power=per_power,
         ensemble=decomposed,
+        coverage=coverage(load_arrays(out / "schedule.npz")),
+        contributions=[decompose(row, by_power, frames, np.asarray(rules["scales"])) for row in differences],
     )
     for name, rows in outputs.items():
         table(report / f"{name}.csv", rows)
