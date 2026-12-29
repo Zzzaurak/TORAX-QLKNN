@@ -96,3 +96,30 @@ python -m multistep.replay "$run" --scheme tighter
 默认模式在三个测试功率上逐值比较 CPU 与主实验预测，沿用原始比较器的绝对容差 10⁻⁹ 和相对容差 10⁻⁷。`half-step` 把预测求解器的固定内部步长改成 1 秒，`tighter` 把两档残差容差收紧至 10⁻⁶。两种诊断均保持 2 秒评分间隔和原始细参考。它们与 `report` 中只改变参考标签的粗细对照分别输出。结果按设置写入 `cpu/<设置>/`。传入 `--extend` 可在不改动首轮文件的情况下补算追加模型。
 
 `coverage.csv` 按实际抽样顺序统计三档窗口的监督时段和重置次数。`contributions.csv` 将成对分差分别拆成温度与密度三项贡献，以及前 20 秒和后 60 秒的贡献。两套贡献分别相加均应等于总分差。按功率计算物理量贡献时先平方各功率的 RMSE，再归一化并平均。逐帧胜负数仅作描述。
+
+## 第二阶段的结构对照
+
+在 12 个训练模型全部锁定后运行。只按 19 MW 验证最低分选择训练策略，若同分按推进段数和方法名确定。原 MLP 复用相同协议下已经完成的训练，另训三个结构，测试阶段重新求解这四个模型并逐值比对原 MLP 的预测。
+
+```bash
+parent=/path/to/paired-host
+out=/path/to/structure-v1
+python -m multistep.architecture train "$parent" "$out"
+python -m multistep.architecture test "$parent" "$out"
+python -m multistep.architecture summary "$parent" "$out"
+```
+
+也可以提交 `sbatch multistep/architecture.slurm "$parent" "$out"`。结构实验与第一阶段使用并列的目录。各结构均复用 B 的 64 个参数张量，并继续更新所有原始层及新增层。
+
+- 仅加 LayerNorm 时，在 8 个子网的最后一个 tanh 隐藏层后做逐样本、跨 128 维特征的双精度归一化，ε 为 10⁻⁶，仿射缩放和偏移初始为 1 和 0。直接插入归一化会改变预训练网络的初始预测。
+- 仅加残差时，从同一隐藏表示接一个 128 → 32 → 1 的修正分支。第一层用固定种子的 Glorot 均匀初始化和 tanh，输出层的权重、偏置均为零。修正量在反标准化前加到标量输出上。
+- 两者同时使用时，原读出与残差分支共享归一化后的隐藏表示。所有结构都沿用原始输入缩放、非负裁剪及通量比重建。训练前对全部 6,653 条训练样本检查加入残差前后的 8 个通道完全一致，并比较初始 19 MW 轨迹。
+- `interface.json` 记录初始函数差异，`validation.csv` 给出每次候选结果，`summary.csv` 比较选中更新、三个功率的完成情况、误差、训练耗时及显存。`by_power.csv` 和 `frames.csv` 分别记录各功率和完整轨迹的各帧误差。跨结构对照是从同一 B 出发的有限预算适配实验，不能推断重新预训练后的最优架构。
+
+全部 12 条结构对照轨迹完成后，打开 `$out/index.html` 查看四种结构的剖面差异。将两个阶段的结果下载到本机后可用 CPU 按相同数值设置独立复算。每种设置的结果分别写入 `$out/cpu/<设置>/`，仅当三个功率均完整时汇总。以下检查不参与选模。
+
+```bash
+for scheme in nominal half-step tighter; do
+    python -m multistep.replay_variants "$parent" "$out" --scheme "$scheme"
+done
+```

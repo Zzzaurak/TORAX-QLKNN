@@ -539,7 +539,7 @@
             <tbody id="summary"></tbody>
           </table>
         </div>
-        <p class="note">
+        <p class="note" id="costNote">
           训练列为 120
           次同步参数更新的总耗时，排除验证和首次编译。预测平均由两个已训练模型逐量取均值，推理耗时按两次串行运行相加。
         </p>
@@ -563,19 +563,31 @@
         equal: "等权损失",
         ensemble: "预测平均",
       };
-      const named = (k) => k.slice(-1) + " 步" + labels[k.slice(0, -1)];
-      const ordered = D.summary
-        .map((r) => r.method)
-        .sort(
+      const architectures = {
+        mlp: "原 MLP",
+        layernorm: "LayerNorm",
+        residual: "残差",
+        layernorm_residual: "LayerNorm + 残差",
+      };
+      const named = (k) => architectures[k] ?? k.slice(-1) + " 步" + labels[k.slice(0, -1)];
+      const ordered = D.summary.map((r) => r.method);
+      if (D.architecture) {
+        document.title = "TORAX / QLKNN · 网络结构对照";
+        document.querySelector("h1").textContent = "网络结构对照";
+        $("costNote").textContent =
+          "四组均使用" + named(D.architecture) + "。原 MLP 复用第一阶段的训练，四组均重新推理。训练列为 120 次同步更新的总耗时，排除验证和首次编译。";
+      } else {
+        ordered.sort(
           (a, b) =>
             a.slice(-1) - b.slice(-1) ||
             Object.keys(labels).indexOf(a.slice(0, -1)) - Object.keys(labels).indexOf(b.slice(0, -1)),
         );
+      }
       const channels = ["离子温度 · keV", "电子温度 · keV", "电子密度 · 10¹⁹ m⁻³"];
       let power = "21",
         mode = "difference",
         ia = D.default,
-        ib = ia === "multi2" ? "single2" : "multi2",
+        ib = D.architecture ? (ia === "mlp" ? "residual" : "mlp") : ia === "multi2" ? "single2" : "multi2",
         t = 9;
       const fmt = (x, n = 6) => (x === null ? "—" : x.toFixed(n));
       const text = (x, y, v, anchor = "middle", klass = "") =>
