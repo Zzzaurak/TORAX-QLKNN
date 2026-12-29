@@ -9,7 +9,13 @@ umask 077
 . ../activate.sh
 export JAX_PLATFORMS=cpu
 git rev-parse HEAD
-if [[ "${1:-}" == "--coarse" ]]; then
+if [[ "${1:-}" == "--features10" ]]; then
+  shift
+  python -u -m qlk711.features10 "$@"
+elif [[ "${1:-}" == "--control10" ]]; then
+  shift
+  python -u -m qlk711.control10 "$@" --backend cpu
+elif [[ "${1:-}" == "--coarse" ]]; then
   shift
   python -u -m qlk711.coarse "$@"
 else

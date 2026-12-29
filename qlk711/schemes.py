@@ -31,7 +31,12 @@ def requested(catalog, scheme):
     keys = catalog["entries"]
     if scheme in SELECTION_SCHEMES:
         return sorted(
-            k for k in keys if own_setting(k, scheme) or k in DIAG_KEYS or k.startswith("warm.")
+            k
+            for k in keys
+            if own_setting(k, scheme)
+            or k in DIAG_KEYS
+            or k.startswith("warm.")
+            or (scheme == "main" and k in ("longfit.fine_q1_e24", "longfit.paired_q1_e24"))
         )
     return [k for k in DIAG_KEYS if k in keys]
 

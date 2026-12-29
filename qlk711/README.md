@@ -123,3 +123,17 @@ python -m qlk711.inspector "$run" "$review/validation.html" --validation
 - `audit`、`compare`、`flux_audit` 及生成测试浏览页只需 NumPy 和代码、已归档的实验文件。逐点导出、候选重审和训练命令需训练依赖。绘图和评分保留不同精度，评分始终用原数组，浏览器显示用副本。
 - `compare` 给出主评分外的磁轴、内区、径向及峰值误差，并按训练方法列出三个种子的均值、样本标准差和逐种子配对差。正的 gain 表示误差下降。首帧和其他时刻相加得到的是均方误差差值，不能直接相加解释 RMSE。
 - 本分支不跟踪运行目录。某些源文件受原发布版的 Git 白名单限制，提交新增文件时仅对审阅过的具体路径使用 `git add -f`，以免把运行数据或凭据带入版本库。
+
+### 旧基模、同标签的额外对照
+
+固定四组逐点配方，在 `ablate.slurm` 之后生成 10D 输入，用两种模型各自的原生特征，保留相同物理状态和标签。额外结果不参与 7_11 选模。
+
+```bash
+sbatch --wait qlk711/prepare.slurm --features10 "$run"
+sbatch --wait qlk711/run.slurm control10 "$run" fit
+sbatch --wait qlk711/prepare.slurm --control10 "$run" validation
+# 完成 7_11 longfit 及主测试后
+sbatch --wait qlk711/prepare.slurm --control10 "$run" test
+```
+
+分组键表示对应的 7_11 配方。10D 结果在 `control10/{validation,test}/by_power.csv`，所有模型都保留独立权重和完整步序。10D 是原系列名称，接口有 9 项输入。
