@@ -8,10 +8,10 @@
 set -euo pipefail
 umask 077
 . ../activate.sh
-stage=${1:?choose warm, fit, study, evaluate or diagnostics}
+stage=${1:?choose warm, fit, study, startup, evaluate or diagnostics}
 shift
 case "$stage" in
-  warm|fit|evaluate|diagnostics|study) ;;
+  warm|fit|evaluate|diagnostics|study|startup) ;;
   *) echo "unknown stage"; exit 2 ;;
 esac
 git rev-parse HEAD

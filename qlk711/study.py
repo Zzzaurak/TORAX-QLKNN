@@ -119,7 +119,9 @@ def main():
     parser.add_argument("--seed", type=int, choices=SEEDS)
     args = parser.parse_args()
     if (args.phase == "repeat") != (args.seed is not None):
-        parser.error("Supply --seed once for repeat only. Each seed starts a new isolated TORAX process.")
+        parser.error(
+            "Supply --seed once for repeat only. Each seed starts a new isolated TORAX process."
+        )
     root = output(args.root)
     matrix = read(root / "matrix/lock.json")
     if args.phase == "focus":

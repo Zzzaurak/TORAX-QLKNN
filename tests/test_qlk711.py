@@ -134,5 +134,88 @@ class RolloutDesign(unittest.TestCase):
             choose(rows)
 
 
+class MetricsTest(unittest.TestCase):
+    def test_decomposition(self):
+        from multistep.metrics import Profiles
+        from qlk711.audit import decompose
+
+        fields = np.ones((41, 25, 3))
+        p = fields.copy()
+        p[1:, :, 1] += 1.0
+        p[1, :, 1] += 1.0
+        run = Profiles(
+            17,
+            np.arange(0.0, 81.0, 2.0),
+            np.arange(1, 50, 2) / 50,
+            np.ones((41, 25)),
+            np.ones(3),
+            p,
+            fields,
+        )
+        d, t = decompose(run)
+        self.assertAlmostEqual(d["te_first_share"], 4 / 43)
+        self.assertAlmostEqual(d["te_after_first"], 1.0)
+        self.assertAlmostEqual(d["te_late"], 1.0)
+        self.assertEqual(t[0]["time_s"], 2)
+        self.assertEqual(len(t), 40)
+        self.assertAlmostEqual(d["Te_contrib"], run.score()[0]["score"])
+
+    def test_scheme_partition(self):
+        from qlk711.schemes import own_setting, requested
+
+        catalog = {
+            "entries": {
+                "warm.B": {},
+                "matrix.single2.score": {},
+                "startup.local2.score": {},
+                "startup.guarded": {},
+                "selected.total": {},
+            }
+        }
+        self.assertNotIn("matrix.single2.score", requested(catalog, "startup"))
+        self.assertNotIn("startup.local2.score", requested(catalog, "main"))
+        self.assertIn("startup.guarded", requested(catalog, "main"))
+        self.assertFalse(own_setting("startup.guarded", "main"))
+        self.assertTrue(own_setting("warm.B", "main"))
+        self.assertFalse(own_setting("warm.B", "half"))
+        self.assertTrue(own_setting("startup.guarded", "startup"))
+
+    @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
+    def test_native_representative_precedence(self):
+        from qlk711.evaluate import representatives
+
+        def item(score):
+            return dict(snapshot=dict(variant="mlp", sha256="same"), metrics=dict(score=score))
+
+        catalog = {"entries": {"selected.total": item(2.0), "startup.guarded": item(1.0)}}
+        self.assertEqual(representatives(catalog, "main")["same"]["name"], "selected.total")
+        self.assertEqual(representatives(catalog, "startup")["same"]["name"], "startup.guarded")
+        catalog["entries"]["warm.B"] = item(0.1)
+        with self.assertRaises(AssertionError):
+            representatives(catalog, "main")
+
+    @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
+    def test_different_seeds_and_unchanged_budget(self):
+        from qlk711.protocol import draw, schedule711
+        from qlk711.startup import arms
+        from qlk711.study import SEEDS, electron_controls
+
+        a, b = [schedule711(302209, s)[0] for s in SEEDS]
+        for item in ["point", "windows", "reset"]:
+            self.assertFalse(np.array_equal(a[item], b[item]))
+        for s in [a, b]:
+            self.assertEqual(len(np.unique(s["windows"])), 99)
+            self.assertTrue(np.all(s["reset"][0]))
+            self.assertFalse(np.any(s["reset"][-1]))
+        for arm in arms() + electron_controls("multi8"):
+            self.assertEqual(
+                len({int(x) for x in a["bias_order"] if x < arm.start_bias}), arm.start_bias
+            )
+            for i in range(120):
+                power, t0 = draw(arm, a, i)
+                self.assertIn(power, (18, 20, 22))
+                self.assertLessEqual(t0 + 2 * arm.method.k, 80)
+
+
 if __name__ == "__main__":
     unittest.main()

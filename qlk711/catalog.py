@@ -1,0 +1,177 @@
+"""Re-score complete 19 MW validation trajectories and freeze the test manifest."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+
+from multistep.archive import cross_check
+from multistep.files import EX, REF, load_arrays, read, seal, sha, verify_inputs
+from multistep.metrics import FIELDS, Profiles
+from multistep.protocol import CANDIDATES, TIMES, VAL, require
+from multistep.selection import validate_steps
+
+from .fit import freeze
+from .schemes import STARTUP
+from .startup import arms as startup_arms
+from .startup import select_startup
+from .study import SEEDS, plans, ranking, repeat_arms
+from .warm import DESIGNS, EPOCHS, FILES, code_hashes, pick
+
+
+def validation_reference():
+    f = REF / f"{VAL}MW/reference_2s.npz"
+    scalepath = EX / "checks/training_windows.json"
+    verify_inputs([f, scalepath])
+    data = load_arrays(f)
+    np.testing.assert_array_equal(data["t_s"], TIMES)
+    return dict(
+        power=VAL,
+        t_s=TIMES,
+        rho=data["rho"],
+        volume_m3=data["volume_m3"],
+        scales=np.array(read(scalepath)["scales"]),
+        reference=np.stack([data[k] for k in FIELDS], axis=-1),
+    )
+
+
+def check_validation(folder, report, target):
+    v = read(folder / (report + ".json"))
+    require(v["power"] == VAL, "Wrong selection power")
+    warm = "epoch" in v
+    path = folder / (report + ("_val" if warm else "") + ".npz")
+    if not warm:
+        require(v["profiles"] == sha(path), "Changed validation arrays")
+    case = load_arrays(path)
+    np.testing.assert_array_equal(case["reference"], target["reference"])
+    require(v["snapshot"]["sha256"] == sha(folder / v["snapshot"]["file"]), "Changed weight file")
+    if v["complete"]:
+        validate_steps(v["steps"], TIMES[1:], 128)
+        pr = Profiles(prediction=case["prediction"], **target)
+        cross_check(pr)
+        for k, w in pr.score()[0].items():
+            np.testing.assert_allclose(w, v["metrics"][k], rtol=1e-11, atol=1e-14)
+        require(v["score"] == v["metrics"]["score"] and v["end_s"] == 80, "Bad validation result")
+    else:
+        require(v["score"] is None and v["end_s"] < 80, "Incomplete validation cannot enter scoring")
+    return v
+
+
+def warm_records(root, target):
+    path = root / "warm"
+    lock = read(path / "lock.json")
+    cfg = read(path / "config.json")
+    require(
+        sha(path / "config.json") == lock["binding"] and code_hashes(FILES) == cfg["code"],
+        "Bad warm binding",
+    )
+    rows = {}
+    for name, h in lock["history"].items():
+        require(h == sha(path / (name + ".json")), "Warm scores changed")
+        rows[name] = check_validation(path, name, target)
+        require(rows[name]["binding"] == lock["binding"], "Mixed warm runs")
+    require(
+        len(rows) == 1 + len(DESIGNS) * EPOCHS and lock["choices"] == pick(list(rows.values())),
+        "Invalid warm selection",
+    )
+    return {key: rows[name] for key, name in lock["choices"].items()}
+
+
+def compile_registry(root, include_repeats=True):
+    target = validation_reference()
+    checked = warm_records(root, target)
+    selections = ranking(root)
+    require(read(root / "selected.json") == selections, "Overall choices not frozen")
+    groups = plans(root)
+    groups["startup"] = startup_arms()
+    early = select_startup(root)
+    require(early == read(root / "startup/selected.json"), "Startup choices not frozen")
+    if include_repeats:
+        replicas = repeat_arms(root, selections)
+        for seed in SEEDS:
+            groups[f"seed_{seed}"] = replicas
+    entries = {}
+    receipts = {k: sha(root / k / "lock.json") for k in ["warm", *groups]}
+
+    def register(key, folder, row):
+        snap = row["snapshot"]
+        path = folder / snap["file"]
+        require(path.parent == folder and sha(path) == snap["sha256"], "Weights changed")
+        entries[key] = dict(
+            directory=str(folder.relative_to(root)),
+            snapshot=snap,
+            update=row.get("update", row.get("updates", 0)),
+            metrics=row.get("metrics"),
+        )
+
+    for key, row in checked.items():
+        register("warm." + key, root / "warm", row)
+    for stage, arms in groups.items():
+        phase = "repeat" if stage.startswith("seed_") else stage
+        folder = root / stage
+        cfg = read(folder / "design.json")
+        require(
+            cfg["dt"] == (STARTUP if phase == "startup" else 2.0)
+            and cfg["eval_cap"] == 128
+            and cfg["tolerance"] == 1.0e-5,
+            "Solver mismatch",
+        )
+        if phase == "repeat":
+            require(
+                cfg["seed"] == int(stage.split("_")[1])
+                and cfg["parent"]["selected"] == sha(root / "selected.json"),
+                "Wrong replica",
+            )
+        if phase in ("structures", "focus"):
+            require(
+                cfg["parent"]["matrix" if phase == "focus" else "digest"] == receipts["matrix"],
+                "Wrong phase parent",
+            )
+        lock = freeze(root, folder, arms, phase, True)
+        for arm in arms:
+            directory = folder / arm.key
+            for i in CANDIDATES:
+                check_validation(directory, f"val_{i:03}", target)
+            for objective in ("score", "te"):
+                register(
+                    f"{stage}.{arm.key}.{objective}", directory, lock["records"][arm.key][objective]
+                )
+            if phase == "matrix" and arm.method.matched_update:
+                register(f"matched.{arm.key}", directory, read(directory / "result.json")["matched"])
+    for goal in ("guarded", "te", "total"):
+        selected = selections[goal]
+        register("selected." + goal, root / selected["directory"], selected)
+        register("startup." + goal, root / early[goal]["directory"], early[goal])
+    return dict(
+        schema=1,
+        validation=VAL,
+        receipts=receipts,
+        choices=selections,
+        startup=early,
+        entries=entries,
+        selected_sha=sha(root / "selected.json"),
+        include_repeats=include_repeats,
+        unique=len({r["snapshot"]["sha256"] for r in entries.values()}),
+    )
+
+
+def lock_catalog(root):
+    catalog = compile_registry(root)
+    seal(root / "catalog.json", catalog)
+    print(
+        "CATALOG LOCK",
+        len(catalog["entries"]),
+        catalog["unique"],
+        sha(root / "catalog.json"),
+        flush=True,
+    )
+    return catalog
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    args = parser.parse_args()
+    lock_catalog(args.root.resolve())
