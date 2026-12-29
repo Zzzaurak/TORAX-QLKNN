@@ -139,7 +139,45 @@ def legacy_predictions(prior):
     return cases
 
 
-def gather(root, schemes, prior=None):
+def archived_comparisons(root, scheme, prior, replay_dir):
+    if scheme == "main":
+        return legacy_predictions(prior)
+    if replay_dir is None:
+        return {}
+    info = read(replay_dir / "done.json")
+    setup = read(replay_dir / "setup.json")
+    require(
+        info["settings"] == sha(replay_dir / "setup.json")
+        and info["scores"] == sha(replay_dir / "by_power.csv")
+        and setup["catalog"] == sha(root / "catalog.json")
+        and setup["powers"] == list(TEST),
+        "Unverified 10D comparisons",
+    )
+    if scheme not in setup["schemes"]:
+        return {}
+    require(setup["schemes"][scheme] == list(SCHEMES[scheme]), "Wrong 10D scheme")
+    results = {}
+    for model, digest in setup["checkpoints"].items():
+        for power in TEST:
+            path = replay_dir / scheme / f"{model}_{power}.npz"
+            receipt = read(path.with_suffix(".json"))
+            require(
+                receipt["checkpoint"] == digest and receipt["hash"] == sha(path) and receipt["complete"],
+                "Incorrect 10D CPU replay",
+            )
+            pr = Profiles.from_arrays(load_arrays(path))
+            grid, truth = reference(power)
+            np.testing.assert_array_equal(pr.reference, truth)
+            np.testing.assert_array_equal(pr.scales, read(EX / "checks/training_windows.json")["scales"])
+            for k, v in grid.items():
+                np.testing.assert_array_equal(getattr(pr, k), v)
+            require(pr.power == power, "10D power mismatch")
+            cross_check(pr)
+            results["legacy." + model, power] = pr
+    return results
+
+
+def gather(root, schemes, prior=None, replay_dir=None):
     cat = read(root / "catalog.json")
     data = dict(
         groups={}, powers={}, choices=cat["choices"], startup=cat["startup"], resolved=cat["resolved"]
@@ -191,8 +229,8 @@ def gather(root, schemes, prior=None):
                     },
                 )
             )
-        if scheme == "main":
-            legacy = legacy_predictions(prior)
+        legacy = archived_comparisons(root, scheme, prior, replay_dir)
+        if legacy:
             for name in sorted({k for k, _ in legacy}):
                 sets[name] = {str(mw): series(legacy[name, mw]) for mw in TEST}
                 stats = [
@@ -213,10 +251,15 @@ if __name__ == "__main__":
     parser.add_argument("--schemes", nargs="+", choices=list(SCHEMES), default=list(SCHEMES))
     parser.add_argument("--prior", type=Path, help="Include the previous structure-128 experiment")
     parser.add_argument(
+        "--legacy-replays", type=Path, help="Add 10D trajectories at matching solver settings"
+    )
+    parser.add_argument(
         "--validation", action="store_true", help="Warm and base policy candidates on 19 MW only"
     )
     args = parser.parse_args()
     render(
         args.dest,
-        validation(args.root) if args.validation else gather(args.root, args.schemes, args.prior),
+        validation(args.root)
+        if args.validation
+        else gather(args.root, args.schemes, args.prior, args.legacy_replays),
     )

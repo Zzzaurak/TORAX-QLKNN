@@ -219,6 +219,7 @@ class MetricsTest(unittest.TestCase):
     def test_decomposition(self):
         from multistep.metrics import Profiles
         from qlk711.audit import decompose
+        from qlk711.compare import paired, radial
 
         fields = np.ones((41, 25, 3))
         p = fields.copy()
@@ -240,6 +241,30 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(t[0]["time_s"], 2)
         self.assertEqual(len(t), 40)
         self.assertAlmostEqual(d["Te_contrib"], run.score()[0]["score"])
+        diag, profile = radial(run)
+        self.assertEqual(sum(r["scored"] for r in profile), 16)
+        self.assertAlmostEqual(diag["te_first_mse_contribution"], 4 / 40)
+        self.assertAlmostEqual(diag["te_rest_mse_contribution"], 39 / 40)
+        self.assertAlmostEqual(diag["te_all"], np.sqrt(43 / 40))
+        self.assertAlmostEqual(diag["te_nrmse_pct"], 100 * np.sqrt(43 / 40))
+        info = dict(**run.score()[0], **diag, **d)
+        self.assertEqual(paired(info, info)["te_gain_pct"], 0)
+
+    def test_three_seed_pairs(self):
+        from qlk711.compare import seed_summary
+
+        schedules = ("matrix", "seed_20261311", "seed_20261412")
+        registry = dict(receipts=dict.fromkeys(schedules), entries={}, fixed={})
+        rows = {}
+        for stage in schedules:
+            for method, n in [("multi8", 1.0), ("single8", 2.0)]:
+                name = stage + "." + method + ".score"
+                registry["entries"][name] = dict(update=120, metrics=dict(score=0.1, te_keV=0.1))
+                rows["main", name] = dict(score=n, te_keV=n, te_after_first=n, te_late=n)
+        samples, sd, pairs = seed_summary(registry, rows)
+        self.assertEqual([len(samples), len(sd), len(pairs)], [6, 2, 3])
+        self.assertTrue(all(p["te_gain"] == 1 for p in pairs))
+        self.assertTrue(all(p["score_sd"] == 0 for p in sd))
 
     def test_scheme_partition(self):
         from qlk711.schemes import own_setting, requested
