@@ -12,6 +12,22 @@ from qlk711.flux import fit_scales, flatten
 
 
 class FineData(unittest.TestCase):
+    def test_time_segments_reproduce_the_flux_metric(self):
+        from qlk711.flux_audit import grids
+
+        t = np.arange(0.0, 80.25, 0.25)
+        y = np.random.default_rng(3).normal(size=(len(t), 17, 3))
+        s = np.ones((17, 3))
+        blocks = {
+            k: m
+            for k, m, n in grids(y + t[:, None, None], y, s, quadrature(t), t, np.arange(0, len(t), 8))
+        }
+        for field, v in blocks["all17"].items():
+            z = (2 * blocks["onset17"][field] + 78 * blocks["later17"][field]) / 80.0
+            np.testing.assert_allclose(v, z)
+        np.testing.assert_allclose(blocks["all17"]["mae"], 40.0)
+        np.testing.assert_allclose(blocks["anchors16"]["mae"], 41.0)
+
     def test_quadrature_linear_and_equal_power(self):
         t = np.array([0.0, 0.02, 0.5, 7.0, 79.8, 80.0])
         u = np.arange(0, 81, 2)
@@ -58,6 +74,15 @@ class FineData(unittest.TestCase):
     "needs TORAX training environment",
 )
 class RolloutDesign(unittest.TestCase):
+    def test_paired_time_orders(self):
+        from qlk711.grid import paired_order
+
+        idx = paired_order(151130)
+        self.assertEqual(idx.shape, (3, 1181, 128))
+        for row in idx:
+            np.testing.assert_array_equal(np.sort(row[row >= 0]), np.arange(151130))
+            self.assertEqual(np.count_nonzero(row == -1), 38)
+
     def test_channel_map(self):
         from qlk711.network import combine
 
@@ -132,6 +157,62 @@ class RolloutDesign(unittest.TestCase):
         rows[2]["power"] = 21
         with self.assertRaises(ValueError):
             choose(rows)
+
+
+class StandaloneWeights(unittest.TestCase):
+    def model(self, variant):
+        from qlk711.point import FEATURES, OUTPUTS, TARGETS, TOTALS
+
+        m = dict(
+            variant=variant,
+            features=FEATURES,
+            targets=TARGETS,
+            outputs=OUTPUTS,
+            totals=TOTALS,
+            input_mean=np.zeros(10),
+            input_stddev=np.ones(10),
+            target_mean=np.zeros(8),
+            target_stddev=np.ones(8),
+        )
+        widths = (10, 133, 133, 133, 133, 133, 8)
+        for i, (a, b) in enumerate(zip(widths, widths[1:])):
+            m[f"Dense_{i}.kernel"] = np.zeros((a, b))
+            m[f"Dense_{i}.bias"] = np.zeros(b)
+        m["Dense_5.bias"] = np.array([2.0, 3.0, 4.0, 5.0, -6.0, -1.0, 7.0, -8.0])
+        m.update(
+            {
+                "down.kernel": np.zeros((133, 32)),
+                "down.bias": np.zeros(32),
+                "up.kernel": np.zeros((32, 8)),
+                "up.bias": np.zeros(8),
+                "norm.scale": np.ones(133),
+                "norm.bias": np.zeros(133),
+            }
+        )
+        return m
+
+    def test_ratios_clipping_sign_and_transport_factors(self):
+        from qlk711.point import VARIANTS, predict
+
+        for v in VARIANTS:
+            net = self.model(v)
+            values, total = predict(net, np.zeros((1, 10)))
+            np.testing.assert_array_equal(values, [[2, 6, 14, 4, 20, -24, 0, 0]])
+            np.testing.assert_array_equal(total, [[22, 10, -10]])
+            net["up.bias"][5] = 7.0
+            _, out = predict(net, np.zeros((1, 10)))
+            np.testing.assert_array_equal(out, [[22, 12 if "residual" in v else 10, -10]])
+
+    def test_input_guards(self):
+        from qlk711.point import predict
+
+        for v in [np.ones(10), np.ones((5, 9)), np.full((1, 10), np.nan)]:
+            with self.assertRaises(ValueError):
+                predict(self.model("mlp"), v)
+        net = self.model("mlp")
+        net["features"] = net["features"][::-1]
+        with self.assertRaises(ValueError):
+            predict(net, np.ones((1, 10)))
 
 
 class MetricsTest(unittest.TestCase):
