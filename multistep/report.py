@@ -333,9 +333,11 @@ def summarize(out: Path, extend: bool, *, plot: bool) -> dict:
     )
     write(report / "audit.json", proof)
     if plot:
+        from .explorer import data_for_explorer, render
         from .plot import draw
 
         draw(report, outputs)
+        render(report, data_for_explorer(outputs, runs))
     for row in summary:
         print(f"{row['method']:>12} {row['score']:.9f}  coarse {row['coarse_score']:.9f}")
     print("VERIFIED", {k: v for k, v in proof.items() if k != "table_sha256"})

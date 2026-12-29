@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from multistep.archive import archived_ensemble, reference
+from multistep.explorer import data_for_explorer, render
 from multistep.files import (
     EX,
     ROOT,
@@ -228,6 +230,32 @@ class PhysicsMetrics(unittest.TestCase):
         y[1:] *= 1.002
         with self.assertRaises(AssertionError):
             r.ensemble(replace(r, reference=y))
+
+    def test_offline_profiles_and_score_export(self):
+        predictions = {}
+        for power in (17, 21, 23):
+            grid, truth = reference(power)
+            y = truth.copy()
+            y[1:, :, 2] += 1e18
+            run = Profiles(power, **grid, scales=self.profiles.scales, prediction=y, reference=truth)
+            predictions[("multi2", power)] = (run, 2.5, 42)
+        rows = dict(summary=[dict(method="multi2", val_score=0.05)], costs=[])
+        data = data_for_explorer(rows, predictions)
+        self.assertEqual(data["default"], "multi2")
+        for power in (17, 21, 23):
+            raw = data["powers"][str(power)]
+            frames = raw["methods"]["multi2"]
+            difference = np.asarray(frames["profiles"]) - np.asarray(raw["reference"])
+            self.assertEqual(difference.shape, (40, 25, 3))
+            np.testing.assert_allclose(difference[..., 2], 0.1, atol=1e-9)
+            np.testing.assert_allclose(np.asarray(frames["rmse"])[:, 2], 0.1, atol=1e-14)
+            np.testing.assert_allclose(frames["trace"], predictions[("multi2", power)][0].score()[1])
+        with TemporaryDirectory() as tmp:
+            render(Path(tmp), data)
+            html = (Path(tmp) / "index.html").read_text()
+            payload = html.split('id="data">', 1)[1].split("</script>", 1)[0]
+            self.assertEqual(json.loads(payload), data)
+            self.assertNotIn("<script src=", html)
 
     def test_archived_ensemble(self):
         with TemporaryDirectory() as tmp:

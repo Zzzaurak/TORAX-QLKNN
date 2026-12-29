@@ -43,6 +43,8 @@ python -m multistep report "$run"
 
 有 Slurm 时，可从仓库根目录用 `sbatch multistep/run.slurm "$run"` 一次提交训练、测试和纯 NumPy 审计。脚本默认申请一个 RTX 4090、6 个逻辑 CPU 和 40 GiB **主存**，可用 sbatch 选项覆盖。脚本从上一级读取个人的 `activate.sh`，日志写到上一级 `logs`。单独的 `report` 命令会再做一次审计并画图，本机只需 NumPy 和 Matplotlib。图中文字根据可用字体选择中文或英文。
 
+打开报告目录内的 `index.html` 可离线对照任意两种方法。选择测试功率后拖动时间轴，查看逐帧误差、三种径向剖面和对应的 RMSE。曲线显示值保留 9 位小数，评分使用原始数据。模型 A 默认取 19 MW 验证最低的单模型，B 默认取两步纯多步，若两者相同则 B 取两步单步。
+
 - `check` 执行训练前检查，支持用 `--only multi8` 等选项单独校准某条路径。正式 `train` 会补齐全部所需检查。
 - 用 `train "$run" --stop-after 1` 可验证写盘。重跑相同的 `train "$run"` 从最近完整断点恢复。断点包含模型、Adam、更新序号、已完成的验证和历史、随机生成器状态、抽样表摘要与下一行位置。第 1 次和以后每 5 次写盘。已完成组跳过。更换数据、训练源码或环境时另开输出目录。
 - 先完成首轮并归档。在 19 MW 结果与实测开销支持追加时，再给 `train`、`test` 和 `report` 分别加 `--extend`，或提交 `sbatch multistep/run.slurm "$run" --extend`。追加 6 组复用原选择和预测。分析追加组时注明测试工况此前已公开。
