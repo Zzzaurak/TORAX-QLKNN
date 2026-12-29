@@ -34,13 +34,27 @@ def profiles(state):
     return jnp.stack((kinetic.T_i.value, kinetic.T_e.value, kinetic.n_e.value), axis=-1)
 
 
+def host_reference(joint, path):
+    """Use the archival reader but keep the hundreds of tiny leaves per frame on the host."""
+    with jax.default_device(jax.devices("cpu")[0]):
+        ref = joint.load_reference(path)
+        for field in ("states", "posts"):
+            ref[field] = [jax.tree.map(np.asarray, frame) for frame in ref[field]]
+    return ref
+
+
 def reference_values(ref) -> np.ndarray:
     np.testing.assert_array_equal([float(s.t) for s in ref["states"]], TIMES)
     require(
         len(ref["posts"]) == len(TIMES) and all(p is not None for p in ref["posts"]),
         "Missing paired post-processing outputs",
     )
-    return np.stack([np.asarray(profiles(s)) for s in ref["states"]])
+
+    def physical(state):
+        k = state.core_profiles.kinetic
+        return np.stack((k.T_i.value, k.T_e.value, k.n_e.value), axis=-1)
+
+    return np.stack([physical(s) for s in ref["states"]])
 
 
 def advance(joint, step, provider, pair, target, cap):
@@ -127,13 +141,15 @@ class Solver:
         require(original.verify_params(self.initial) == expected, "Incorrect B parameter tree")
         self.step = joint.build_step(EX / "configs/baseline.json")
         self.base = self.step.runtime_params_provider
-        self.refs = {mw: joint.load_reference(EX / f"references/ref_train_{mw}.pkl") for mw in TRAIN}
-        self.validation = joint.load_reference(EX / f"references/ref_val_{VAL}.pkl")
+        self.refs = {mw: host_reference(joint, EX / f"references/ref_train_{mw}.pkl") for mw in TRAIN}
+        self.validation = host_reference(joint, EX / f"references/ref_val_{VAL}.pkl")
         require(
             all(r["power_MW"] == power for power, r in {**self.refs, VAL: self.validation}.items()),
             "Reference power changed",
         )
-        self.scale, self.weight = joint.training_scales(list(self.refs.values()))
+        with jax.default_device(jax.devices("cpu")[0]):
+            scales = joint.training_scales(list(self.refs.values()))
+        self.scale, self.weight = jax.device_put(jax.device_get(scales))
         rules = read(EX / "checks/training_windows.json")
         np.testing.assert_allclose(self.scale, rules["scales"], rtol=1e-12)
         np.testing.assert_allclose(self.weight, rules["weight"], rtol=1e-12)
@@ -143,7 +159,7 @@ class Solver:
         # Stack individual array leaves, not TORAX dataclasses with scalar shape constraints.
         pairs = [(s, p) for r in self.refs.values() for s, p in zip(r["states"], r["posts"], strict=True)]
         self.structure = jax.tree.structure(pairs[0])
-        flat = [self.structure.flatten_up_to(pair) for pair in jax.device_get(pairs)]
+        flat = [self.structure.flatten_up_to(pair) for pair in pairs]
         bank = tuple(np.stack(column) for column in zip(*flat, strict=True))
         targets = np.concatenate([reference_values(r) for r in self.refs.values()])
         self.data = jax.device_put((bank, targets))

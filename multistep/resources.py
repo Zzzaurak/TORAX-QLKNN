@@ -14,7 +14,7 @@ from .files import write
 def sample(path: Path, stop: threading.Event) -> None:
     pid = os.getpid()
     with path.open("w", buffering=1) as log:
-        log.write("timestamp,pid,gpu_mib,rss_peak_kib\n")
+        log.write("timestamp,pid,gpu_mib,rss_peak_kib,threads\n")
         while not stop.is_set():
             try:
                 proc = subprocess.run(
@@ -26,7 +26,12 @@ def sample(path: Path, stop: threading.Event) -> None:
                 )
                 uses = [int(y) for x, y in (r.split(",") for r in proc.stdout.splitlines()) if int(x) == pid]
                 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-                log.write(f"{time():.6f},{pid},{sum(uses)},{peak}\n")
+                threads = next(
+                    line.split()[1]
+                    for line in Path("/proc/self/status").read_text().splitlines()
+                    if line.startswith("Threads:")
+                )
+                log.write(f"{time():.6f},{pid},{sum(uses)},{peak},{threads}\n")
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
                 print("GPU sample skipped", exc, flush=True)
             stop.wait(1.0)

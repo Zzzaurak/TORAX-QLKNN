@@ -23,6 +23,7 @@ from .fit import Experiment
 from .metrics import Profiles
 from .protocol import EXTRA, FIRST, TEST, require
 from .selection import lock, snapshot
+from .solver import host_reference
 
 
 def evaluate(exp: Experiment, extend: bool) -> None:
@@ -61,7 +62,7 @@ def evaluate(exp: Experiment, extend: bool) -> None:
     for power in TEST:
         restart = REF / f"{power}MW/torax_states_2s.pkl"
         verify_inputs([restart])
-        ref = s.joint.load_reference(restart)
+        ref = host_reference(s.joint, restart)
         require(ref["power_MW"] == power, "Wrong held-out power")
         grid, truth = reference(power)
         for name, (params, item) in models.items():
