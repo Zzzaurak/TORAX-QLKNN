@@ -1,27 +1,44 @@
-"""Separate the original solver protocol, the startup experiment and numerical sensitivity checks."""
+"""Separate the original experiment, two fixed onset settings and numerical sensitivity checks."""
 
 STARTUP = {"0": 0.5, "2": 2.0}
 SCHEMES = {
     "main": (2.0, 1e-5),
     "startup": (STARTUP, 1e-5),
+    "resolved": ({"0": 0.125, "2": 2.0}, 1e-5),
+    "sharper": ({"0": 0.0625, "2": 2.0}, 1e-5),
+    "one": (1.0, 1e-5),
     "half": (0.5, 1e-5),
     "fine": (0.125, 1e-5),
     "tight": (2.0, 1e-6),
 }
-DIAG_KEYS = ("warm.A", "warm.B", "selected.total", "selected.te", "selected.guarded", "startup.guarded")
+SELECTION_SCHEMES = ("main", "startup", "resolved")
+DIAG_KEYS = (
+    "warm.A",
+    "warm.B",
+    "warm.local",
+    "selected.total",
+    "selected.te",
+    "selected.guarded",
+    "startup.guarded",
+    "longfit.guarded",
+    "resolved.guarded",
+)
 
 
 def requested(catalog, scheme):
     if scheme not in SCHEMES:
         raise ValueError(scheme)
-    if scheme == "main":
+    keys = catalog["entries"]
+    if scheme in SELECTION_SCHEMES:
         return sorted(
-            k for k in catalog["entries"] if not k.startswith("startup.") or k == "startup.guarded"
+            k for k in keys if own_setting(k, scheme) or k in DIAG_KEYS or k.startswith("warm.")
         )
-    if scheme == "startup":
-        return sorted(k for k in catalog["entries"] if k.startswith(("startup.", "warm.", "selected.")))
-    return list(DIAG_KEYS)
+    return [k for k in DIAG_KEYS if k in keys]
 
 
 def own_setting(name, scheme):
-    return scheme == ("startup" if name.startswith("startup.") else "main")
+    if name.startswith("startup."):
+        return scheme == "startup"
+    if name.startswith(("resolved.", "resolved_", "longfit.")):
+        return scheme == "resolved"
+    return scheme == "main"

@@ -23,7 +23,7 @@ from multistep.metrics import Profiles, volume_weights
 from multistep.protocol import TEST, TIMES, require
 from multistep.selection import validate_steps
 
-from .schemes import SCHEMES, own_setting, requested
+from .schemes import SCHEMES, SELECTION_SCHEMES, own_setting, requested
 
 
 def decompose(pair):
@@ -86,7 +86,7 @@ def checked(root, scheme):
         "Missing entry",
     )
     require((setup["dt"], setup["tolerance"]) == SCHEMES[scheme], "Wrong numerical settings")
-    if scheme in ("main", "startup"):
+    if scheme in SELECTION_SCHEMES:
         require(read(folder / "validation.json")["setup"] == done["setup"], "Missing validation replay")
     scale_src = EX / "checks/training_windows.json"
     verify_inputs([scale_src])
@@ -159,7 +159,7 @@ def training_summary(root):
     choices = []
     values = []
     for stage in catalog["receipts"]:
-        if stage == "warm":
+        if stage in ("warm", "longfit"):
             continue
         folder = root / stage
         cfg = read(folder / "design.json")

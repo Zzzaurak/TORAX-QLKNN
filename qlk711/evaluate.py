@@ -26,7 +26,7 @@ from multistep.selection import validate_steps
 from .catalog import lock_catalog
 from .network import load
 from .physics import Physics, session
-from .schemes import SCHEMES, own_setting, requested
+from .schemes import SCHEMES, SELECTION_SCHEMES, own_setting, requested
 
 
 def representatives(catalog, scheme):
@@ -82,7 +82,7 @@ def run(root, scheme, backend):
         for digest, rec in chosen.items():
             weights[digest] = load(root / rec["directory"], rec["snapshot"])
         # Reproduce each distinct selected score before accessing any held-out frames.
-        if scheme in ("main", "startup"):
+        if scheme in SELECTION_SCHEMES:
             proof = folder / "validation.json"
             if not proof.exists():
                 checks = {}

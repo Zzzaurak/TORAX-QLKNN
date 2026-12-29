@@ -14,7 +14,13 @@ from multistep.protocol import CANDIDATES, TIMES, VAL, require
 from multistep.selection import validate_steps
 
 from .fit import freeze
-from .schemes import STARTUP
+from .longfit import RESOLVED
+from .longfit import lock as extended_lock
+from .resolved import arms as resolved_arms
+from .resolved import initializers
+from .resolved import ranking as resolved_ranking
+from .resolved import repeat_arms as resolved_repeat
+from .schemes import SCHEMES, STARTUP
 from .startup import arms as startup_arms
 from .startup import select_startup
 from .study import SEEDS, plans, ranking, repeat_arms
@@ -88,12 +94,21 @@ def compile_registry(root, include_repeats=True):
     groups["startup"] = startup_arms()
     early = select_startup(root)
     require(early == read(root / "startup/selected.json"), "Startup choices not frozen")
+    groups["resolved"] = resolved_arms()
+    extended = extended_lock(root)
+    resolved = resolved_ranking(root)
+    require(
+        RESOLVED == SCHEMES["resolved"][0] and resolved == read(root / "resolved/selected.json"),
+        "Fine startup choices not frozen",
+    )
     if include_repeats:
         replicas = repeat_arms(root, selections)
+        additional = resolved_repeat(root)
         for seed in SEEDS:
             groups[f"seed_{seed}"] = replicas
+            groups[f"resolved_{seed}"] = additional
     entries = {}
-    receipts = {k: sha(root / k / "lock.json") for k in ["warm", *groups]}
+    receipts = {k: sha(root / k / "lock.json") for k in ["warm", "longfit", *groups]}
 
     def register(key, folder, row):
         snap = row["snapshot"]
@@ -108,12 +123,23 @@ def compile_registry(root, include_repeats=True):
 
     for key, row in checked.items():
         register("warm." + key, root / "warm", row)
+    pool = {name: check_validation(root / "longfit", name, target) for name in extended["history"]}
+    for key in ("point", "guarded", "total"):
+        register("longfit." + key, root / "longfit", pool[extended["choices"][key]])
+    for prefix in ("fine", "matched", "paired"):
+        for focus in (1, 4):
+            label = f"{prefix}_q{focus}_e24"
+            if pool[label]["complete"]:
+                register("longfit." + label, root / "longfit", pool[label])
     for stage, arms in groups.items():
         phase = "repeat" if stage.startswith("seed_") else stage
+        if stage.startswith("resolved_"):
+            phase = "resolved_repeat"
         folder = root / stage
         cfg = read(folder / "design.json")
         require(
-            cfg["dt"] == (STARTUP if phase == "startup" else 2.0)
+            cfg["dt"]
+            == (RESOLVED if phase.startswith("resolved") else STARTUP if phase == "startup" else 2.0)
             and cfg["eval_cap"] == 128
             and cfg["tolerance"] == 1.0e-5,
             "Solver mismatch",
@@ -124,6 +150,19 @@ def compile_registry(root, include_repeats=True):
                 and cfg["parent"]["selected"] == sha(root / "selected.json"),
                 "Wrong replica",
             )
+        if phase.startswith("resolved"):
+            require(
+                cfg["parent"]["extended"] == receipts["longfit"]
+                and cfg["parent"]["sources"] == initializers(root)
+                and cfg["parent"]["study"] == sha(Path(__file__).with_name("resolved.py")),
+                "Wrong local fit for fine startup",
+            )
+            if phase == "resolved_repeat":
+                require(
+                    cfg["seed"] == int(stage.split("_")[1])
+                    and cfg["parent"]["original"] == sha(root / "resolved/selected.json"),
+                    "Wrong fine-start replica",
+                )
         if phase in ("structures", "focus"):
             require(
                 cfg["parent"]["matrix" if phase == "focus" else "digest"] == receipts["matrix"],
@@ -134,6 +173,14 @@ def compile_registry(root, include_repeats=True):
             directory = folder / arm.key
             for i in CANDIDATES:
                 check_validation(directory, f"val_{i:03}", target)
+            if phase.startswith("resolved"):
+                baseline = pool[cfg["parent"]["sources"][arm.init]]
+                start = read(directory / "val_000.json")
+                require(
+                    start["snapshot"]["sha256"] == baseline["snapshot"]["sha256"],
+                    "Unexpected fine-start initialization",
+                )
+                np.testing.assert_allclose(start["score"], baseline["score"], rtol=1e-8)
             for objective in ("score", "te"):
                 register(
                     f"{stage}.{arm.key}.{objective}", directory, lock["records"][arm.key][objective]
@@ -144,12 +191,15 @@ def compile_registry(root, include_repeats=True):
         selected = selections[goal]
         register("selected." + goal, root / selected["directory"], selected)
         register("startup." + goal, root / early[goal]["directory"], early[goal])
+        register("resolved." + goal, root / resolved[goal]["directory"], resolved[goal])
     return dict(
         schema=1,
         validation=VAL,
         receipts=receipts,
         choices=selections,
         startup=early,
+        resolved=resolved,
+        longfit=extended["choices"],
         entries=entries,
         selected_sha=sha(root / "selected.json"),
         include_repeats=include_repeats,

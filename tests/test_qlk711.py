@@ -261,6 +261,62 @@ class MetricsTest(unittest.TestCase):
         self.assertFalse(own_setting("warm.B", "half"))
         self.assertTrue(own_setting("startup.guarded", "startup"))
 
+    def test_fine_start_is_separate(self):
+        from qlk711.schemes import SCHEMES, own_setting, requested
+
+        models = [
+            "resolved.guarded",
+            "longfit.guarded",
+            "longfit.point",
+            "resolved.best8.te",
+            "resolved_20261311.best8.score",
+            "warm.A",
+            "selected.guarded",
+            "startup.guarded",
+        ]
+        catalog = {"entries": dict.fromkeys(models)}
+        for k in models[:5]:
+            self.assertTrue(own_setting(k, "resolved"))
+            self.assertFalse(own_setting(k, "main"))
+        self.assertEqual(requested(catalog, "resolved"), sorted(models))
+        self.assertEqual(SCHEMES["resolved"][0], {"0": 0.125, "2": 2.0})
+        for scheme in SCHEMES:
+            self.assertIn("resolved.guarded", requested(catalog, scheme))
+            self.assertIn("warm.A", requested(catalog, scheme))
+            if scheme != "resolved":
+                self.assertNotIn("longfit.point", requested(catalog, scheme))
+                self.assertNotIn("resolved.best8.te", requested(catalog, scheme))
+
+    @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
+    def test_extended_controls_and_selection(self):
+        from qlk711.longfit import names, order, select
+        from qlk711.resolved import arms
+
+        self.assertEqual(len(arms()), 8)
+        self.assertEqual(len(names()), 26)
+        rows = {
+            n: dict(
+                name=n,
+                power=19,
+                score=0.2,
+                metrics={"te_keV": 0.4},
+                epoch=0 if n in ("B", "local") else 3,
+                complete=True,
+                end_s=80,
+                valid_point=0.4,
+            )
+            for n in names()
+        }
+        rows["paired_q4_e3"].update(score=0.3, metrics={"te_keV": 0.02}, valid_point=0.01)
+        rows["fine_q1_e6"].update(score=0.19, metrics={"te_keV": 0.36})
+        rows["fine_q4_e24"].update(score=0.15, metrics={"te_keV": 0.37})
+        self.assertEqual(select(rows)["guarded"], "fine_q1_e6")
+        self.assertEqual(select(rows)["total"], "fine_q4_e24")
+        self.assertEqual(select(rows)["point"], "paired_q4_e3")
+        for data in order(17, 8, 2):
+            self.assertEqual(np.count_nonzero(data < 0), 7)
+            np.testing.assert_array_equal(np.sort(data[data >= 0]), np.arange(17))
+
     @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
     def test_native_representative_precedence(self):
         from qlk711.evaluate import representatives

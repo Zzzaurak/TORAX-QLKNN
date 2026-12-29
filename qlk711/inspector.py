@@ -141,7 +141,9 @@ def legacy_predictions(prior):
 
 def gather(root, schemes, prior=None):
     cat = read(root / "catalog.json")
-    data = dict(groups={}, powers={}, choices=cat["choices"], startup=cat["startup"])
+    data = dict(
+        groups={}, powers={}, choices=cat["choices"], startup=cat["startup"], resolved=cat["resolved"]
+    )
     for scheme in schemes:
         report = root / "report" / scheme
         require(

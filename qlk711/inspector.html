@@ -484,7 +484,7 @@
         </p>
         <p id="ruleHelp">
           “兼顾两项”取 19 MW
-          综合误差不高于相同数值设置下逐点起点的候选中电子温度误差最低者。常规设置与启动段加密分别选模，其他设置只重算冻结权重。表格排序不参与选模。
+          综合误差不高于相同数值设置下对应逐点起点的候选中电子温度误差最低者。主实验、启动段加密和细启动分别选模，其他设置只重算冻结权重。表格排序不参与选模。
         </p>
         <p id="moreHelp">
           同一权重可能由不同规则选中，数值对应同一条轨迹。验证列缺失代表没有按当前设置做选模。离线平均取单步与纯多步的完整剖面再计分。原始模拟仅改变加热功率。
@@ -502,6 +502,9 @@
     const schemes = {
       main: "主实验 · 2 秒",
       startup: "启动段加密 · 前 2 秒用 0.5 秒",
+      resolved: "细启动 · 前 2 秒用 0.125 秒",
+      sharper: "复算 · 前 2 秒用 0.0625 秒",
+      one: "全程 1 秒",
       half: "全程 0.5 秒",
       fine: "全程 0.125 秒",
       tight: "2 秒 · 容差 10⁻⁶",
@@ -518,6 +521,8 @@
       focus: "电子温度对照",
       matched: "等推进量",
       startup: "启动段加密",
+      resolved: "细启动",
+      longfit: "延长逐点训练",
     };
     const names = {
       published: "原项目两步纯多步",
@@ -548,6 +553,14 @@
       te4_onset_lr: "初始窗与温度 ×4 · 较大学习率",
       te4_early: "前段加权与温度 ×4",
       local2: "逐点损失起点 · 2 步",
+      local8: "逐点损失起点 · 8 步",
+      point: "逐点损失最低",
+      point8: "延长逐点起点 · 8 步",
+      best_reset8: "兼顾两项起点 · 8 步重置",
+      best2: "兼顾两项起点 · 2 步",
+      best8: "兼顾两项起点 · 8 步",
+      best_te2: "兼顾两项起点 · 2 步强化",
+      best_te8: "兼顾两项起点 · 8 步强化",
       balanced_te2: "B 强化 · 2 步",
       balanced_te8: "B 强化 · 8 步",
       local_te2: "逐点强化 · 2 步",
@@ -558,11 +571,21 @@
       mkeys = ["ti_keV", "te_keV", "ne_1e19_m3"];
     const fmt = (v, n = 4) => (v == null ? "—" : Number(v).toFixed(n));
     const cat = (k) => k.split(".")[0],
-      catlabel = (k) => categories[k] || k.replace("seed_", "复验种子 ");
+      catlabel = (k) => categories[k] || k.replace("seed_", "复验种子 ").replace("resolved_", "细启动复验 ");
     function label(key, short = false) {
       if (D.labels?.[key]) return D.labels[key];
       const [scope, k, r] = key.split(".");
       let main = names[k] || k;
+      if (scope.startsWith("seed_") && k.startsWith("focus_")) main = names[k.slice(6)] || k;
+      if (scope.startsWith("seed_") && k.startsWith("structures_")) main = names[k.slice(11)] || k;
+      if (scope === "longfit" && k.endsWith("_e24")) {
+        const [family, weight] = k.split("_");
+        main =
+          { fine: "细解", matched: "细解与等时副批", paired: "粗、细解混合" }[family] +
+          " · Qe ×" +
+          weight.slice(1) +
+          " · 24 遍";
+      }
       if (/^(single|multi|equal|scheduled)[248]$/.test(k)) main = k.slice(-1) + " 步" + names[k.slice(0, -1)];
       if (scope === "ensemble") main = k + " 步预测平均";
       if (scope === "matched") main += " · 240 段";
@@ -574,7 +597,10 @@
             : " · Te 选模"
           : "";
       const prefix =
-        short && !scope.startsWith("seed_") && !["selected", "startup"].includes(scope)
+        short &&
+        !scope.startsWith("seed_") &&
+        !scope.startsWith("resolved") &&
+        !["selected", "startup", "longfit", "legacy"].includes(scope)
           ? ""
           : catlabel(scope) + " / ";
       return prefix + main + suffix;
@@ -590,6 +616,8 @@
           "warm",
           "legacy",
           "startup",
+          "resolved",
+          "longfit",
           "matrix",
           "ensemble",
           "structures",
@@ -598,7 +626,7 @@
           "fit",
           "grid",
         ];
-        return (order.includes(a) ? order.indexOf(a) : 10) - (order.includes(b) ? order.indexOf(b) : 10);
+        return (order.includes(a) ? order.indexOf(a) : 20) - (order.includes(b) ? order.indexOf(b) : 20);
       });
       $("which").replaceChildren();
       option($("which"), "全部", "all");
@@ -613,7 +641,10 @@
           for (const k of keys.filter((k) => cat(k) === g)) option(block, label(k), k);
         }
       }
-      const best = D.defaultModel || ($("scheme").value === "startup" ? "startup.guarded" : "selected.guarded");
+      const best =
+        D.defaultModel ||
+        { main: "selected.guarded", startup: "startup.guarded" }[$("scheme").value] ||
+        "resolved.guarded";
       $("a").value = keys.includes(best) ? best : keys[0];
       $("b").value =
         ["legacy.previous", "warm.A"].find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
