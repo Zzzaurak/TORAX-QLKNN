@@ -503,6 +503,7 @@
       main: "主实验 · 2 秒",
       startup: "启动段加密 · 前 2 秒用 0.5 秒",
       resolved: "细启动 · 前 2 秒用 0.125 秒",
+      explore: "事后复验 · 0.125 秒启动",
       sharper: "复算 · 前 2 秒用 0.0625 秒",
       one: "全程 1 秒",
       half: "全程 0.5 秒",
@@ -512,6 +513,10 @@
     };
     const categories = {
       legacy: "上一轮 10D",
+      matched10: "同标签 10D",
+      analytic: "功率线性对照",
+      post: "事后复验 · 温度强化",
+      continued: "事后复验 · 延长训练",
       fit: "逐点训练候选",
       grid: "时间采样对照",
       selected: "主实验选中权重",
@@ -620,7 +625,11 @@
           "legacy",
           "startup",
           "resolved",
+          "continued",
+          "post",
           "longfit",
+          "matched10",
+          "analytic",
           "matrix",
           "ensemble",
           "structures",
@@ -644,13 +653,15 @@
           for (const k of keys.filter((k) => cat(k) === g)) option(block, label(k), k);
         }
       }
+      const exploratory = $("scheme").value === "explore";
       const best =
+        (exploratory && D.focusModel) ||
         D.defaultModel ||
         { main: "selected.guarded", startup: "startup.guarded" }[$("scheme").value] ||
         "resolved.guarded";
       $("a").value = keys.includes(best) ? best : keys[0];
-      $("b").value =
-        ["legacy.previous", "warm.A"].find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
+      const candidates = exploratory ? ["resolved.guarded"] : ["legacy.previous", "warm.A"];
+      $("b").value = candidates.find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
       $("intro").textContent =
         "19 MW 锁定候选  /  17、21、23 MW 留出测试  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";
       const bad = D.groups[$("scheme").value].failed;
@@ -658,6 +669,15 @@
         "仅显示三个功率均完成 80 秒的结果。" +
         (bad.length ? "本设置有 " + bad.length + " 条未完成的独立轨迹。" : "所有独立预测均完成。") +
         " 同一权重在不同选择规则下可能重复出现。";
+      if (keys.includes("analytic.power")) {
+        $("stepNote").textContent += " 功率线性对照使用邻近两条训练剖面，不经过求解器。";
+      }
+      if (exploratory) {
+        $("intro").textContent =
+          "本组在原测试结果可见后追加，仅供探索。复用相同三个功率，前 2 秒以 0.125 秒启动。";
+        $("stepNote").textContent +=
+          " 追加训练在三个顺序上统一选更新次数。参数平均取入选的三份参数逐元素平均后重新推进。";
+      }
       if (D.validation) {
         $("intro").textContent = "仅限 19 MW 验证  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";
         $("stepNote").textContent =
@@ -901,6 +921,9 @@
         "同一候选可能以训练参数和选模规则两种名称出现。首段的步长回退会影响全程结果。";
     }
     for (const [k, v] of Object.entries(schemes)) if (k in D.groups) option($("scheme"), v, k);
+    const requested = location.hash.slice(1);
+    if (Object.hasOwn(D.groups, requested)) $("scheme").value = requested;
+    else if (D.firstScheme) $("scheme").value = D.firstScheme;
     $("scheme").onchange = loadScheme;
     for (const id of ["a", "b", "field", "power", "bias"])
       $(id).onchange = () => {

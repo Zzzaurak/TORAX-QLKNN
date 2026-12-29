@@ -216,6 +216,30 @@ class StandaloneWeights(unittest.TestCase):
 
 
 class MetricsTest(unittest.TestCase):
+    def test_power_control_uses_only_two_training_profiles(self):
+        from multistep.files import REF, load_arrays
+        from multistep.metrics import FIELDS
+        from qlk711.supplement import linear_profiles
+
+        cases = linear_profiles()
+        self.assertEqual(set(cases), {17, 21, 23})
+        for mw, (left, right) in [(17, (18, 20)), (21, (20, 22)), (23, (20, 22))]:
+            a, b = [load_arrays(REF / f"{w}MW/reference_2s.npz") for w in (left, right)]
+            t = (mw - left) / (right - left)
+            for i, k in enumerate(FIELDS):
+                np.testing.assert_allclose(
+                    cases[mw].prediction[:, :, i], (1 - t) * a[k] + t * b[k], rtol=1e-14
+                )
+        avg = np.mean([r.score()[0]["te_keV"] for r in cases.values()])
+        self.assertAlmostEqual(avg, 0.03591861619769917, places=12)
+
+    def test_supplement_requires_three_complete_powers(self):
+        from qlk711.supplement import mean_controls
+
+        data = {"groups": {"resolved": {"records": []}}}
+        with self.assertRaises(ValueError):
+            mean_controls(data, "resolved", "control", "linear", {17: None}, "candidate")
+
     def test_decomposition(self):
         from multistep.metrics import Profiles
         from qlk711.audit import decompose
