@@ -253,7 +253,7 @@ def validation(folder: Path, data: dict):
             ms=4,
             label=label(name),
         )
-    ax.set_title(tr("每 20 次更新验证一次", "Validation every 20 updates"), loc="left", pad=15)
+    ax.set_title(tr("首轮六组每 20 次更新验证一次", "First six runs, every 20 updates"), loc="left", pad=15)
     ax.set_xticks(range(0, 121, 20))
     ax.set_xlabel(tr("Adam 更新次数", "Adam updates"))
     ax.set_ylabel(tr("验证误差", "Validation score"))
@@ -284,6 +284,66 @@ def validation(folder: Path, data: dict):
     )
 
 
+def validation_by_length(folder: Path, data: dict):
+    """Paired, within-K comparisons at all checkpoints. Never read held-out scores."""
+    scores = {(r["method"], r["update"]): r["score"] for r in data["validation"]}
+    if ("single8", 0) not in scores:
+        return
+    ticks = sorted({u for _, u in scores})
+    fig = plt.figure(figsize=(12.4, 6.1))
+    header(
+        fig,
+        tr("训练中各策略的 19 MW 验证表现", "19 MW validation during training"),
+        tr(
+            "相对同长度、同更新次数的单步重置，正值表示连续 80 秒的平均误差更低。",
+            "Reduction vs. reset at the same window length and update. Positive means lower 80 s error.",
+        ),
+    )
+    axes = []
+    for i, k in enumerate((2, 4, 8)):
+        ax = fig.add_axes([0.079 + 0.305 * i, 0.242, 0.268, 0.446])
+        axes.append(ax)
+        for mode, marker, style in (("multi", "o", "-"), ("equal", "s", "--"), ("scheduled", "^", ":")):
+            ys = []
+            for u in ticks:
+                base, current = scores[f"single{k}", u], scores[f"{mode}{k}", u]
+                ys.append(100 * (1 - current / base) if current is not None and base else np.nan)
+            ax.plot(
+                ticks, ys, color=COLORS[mode], marker=marker, ls=style, ms=5, lw=2.15, label=tr(*LABELS[mode])
+            )
+        ax.set_title(tr(f"{k} 步窗口（{2 * k} 秒）", f"{k} steps ({2 * k} s)"), loc="left", pad=12)
+        ax.set_xticks(ticks)
+        ax.set_xlabel(tr("Adam 更新次数", "Adam updates"))
+        ax.axhline(0, lw=0.9, color=SUB, zorder=0)
+        ax.grid(axis="y", color=GRID, lw=0.75)
+        ax.set_axisbelow(True)
+    lo = min(a.get_ylim()[0] for a in axes)
+    hi = max(a.get_ylim()[1] for a in axes)
+    marks = MaxNLocator(nbins=5, steps=[1, 2, 2.5, 3, 5, 10]).tick_values(min(lo, 0), hi)
+    hi = marks[-1]
+    for i, a in enumerate(axes):
+        a.set_yticks([v for v in marks if lo <= v <= hi])
+        a.set_ylim(lo, hi)
+        a.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}%"))
+        a.tick_params(labelleft=i == 0)
+    fig.legend(
+        *axes[0].get_legend_handles_labels(),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.07),
+        ncols=3,
+        frameon=False,
+    )
+    finish(
+        fig,
+        folder,
+        "validation_by_length",
+        tr(
+            "0 次更新为共同初值。每条曲线来自同一次训练，只有跑满 80 秒的轨迹才参与比较。",
+            "Update zero is the shared initialization. Each curve represents one fit. Gaps indicate incomplete runs.",
+        ),
+    )
+
+
 def draw(folder: Path, data: dict) -> None:
     with plt.rc_context(
         {
@@ -307,5 +367,5 @@ def draw(folder: Path, data: dict) -> None:
             "pdf.fonttype": 3 if CHINESE else 42,
         }
     ):
-        for fn in (overview, traces, validation):
+        for fn in (overview, traces, validation, validation_by_length):
             fn(folder, data)
