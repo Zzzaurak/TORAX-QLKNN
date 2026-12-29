@@ -384,5 +384,104 @@ class MetricsTest(unittest.TestCase):
                 self.assertLessEqual(t0 + 2 * arm.method.k, 80)
 
 
+@unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
+class ContinuedFit(unittest.TestCase):
+    def test_anneal_boundaries_and_each_row_once(self):
+        from qlk711.anneal import EPOCHS, RATES, indices, rate
+
+        values = [rate(i) for i in range(EPOCHS[0] + 1, EPOCHS[-1] + 1)]
+        self.assertAlmostEqual(values[0], RATES[0])
+        self.assertAlmostEqual(values[-1], RATES[-1])
+        self.assertTrue(np.all(np.diff(values) < 0))
+        with self.assertRaises(ValueError):
+            rate(EPOCHS[0])
+        for n, w in [(302209, 256), (151130, 128)]:
+            plan = indices(57, n, w)
+            self.assertEqual(plan.shape, (1181, w))
+            np.testing.assert_array_equal(np.sort(plan[plan >= 0]), np.arange(n))
+            np.testing.assert_array_equal(plan, indices(57, n, w))
+            self.assertFalse(np.array_equal(plan, indices(58, n, w)))
+
+    def test_local_selection_constrained_to_19(self):
+        from qlk711.anneal import choose
+
+        def record(key, score, te, **kw):
+            return dict(
+                name=key,
+                epoch=36,
+                power=kw.get("power", 19),
+                complete=kw.get("end", 80) == 80,
+                end_s=kw.get("end", 80),
+                score=score,
+                metrics=dict(te_keV=te),
+            )
+
+        options = [
+            record("first", 1.0, 0.4),
+            record("fails", 0.2, 0.01, end=78),
+            record("outside", 1.1, 0.1),
+            record("second", 1.0, 0.3),
+        ]
+        self.assertEqual(choose(options, 1.0), "second")
+        with self.assertRaises(ValueError):
+            choose(options + [record("wrong", 0.1, 0.02, power=21)], 1.0)
+
+    def test_common_update_for_all_seeds(self):
+        from multistep.protocol import CANDIDATES
+        from qlk711.refine import SCHEDULES, arms, paired_choice
+
+        def record(seed, arm, i):
+            value = 0.5
+            if (arm, i) == ("fast8", 40):
+                value = 0.05
+            if (arm, i) == ("focus2", 80):
+                value = 0.2
+            score = 1.2 if (seed, arm, i) == (SCHEDULES[2], "fast8", 40) else 0.3
+            return dict(
+                power=19, update=i, score=score, metrics=dict(te_keV=value), complete=True, end_s=80
+            )
+
+        values = {
+            (s, a.key, i): record(s, a.key, i) for s in SCHEDULES for a in arms() for i in CANDIDATES
+        }
+        rows, best, winner = paired_choice(values, 1.0)
+        self.assertEqual(len(rows), 4 * len(CANDIDATES))
+        self.assertEqual((winner["arm"], winner["update"]), ("focus2", 80))
+        self.assertNotEqual(best["fast8"]["update"], 40)
+        values[SCHEDULES[1], "focus2", 80].update(complete=False, end_s=70, score=None, metrics={})
+        self.assertNotEqual(paired_choice(values, 1.0)[2]["update"], 80)
+        values[SCHEDULES[1], "focus2", 80]["power"] = 17
+        with self.assertRaises(ValueError):
+            paired_choice(values, 1.0)
+
+    def test_resume_ema_and_padding(self):
+        import jax
+        import jax.numpy as jnp
+        import optax
+
+        from qlk711.anneal import MOMENTUM, train_epoch
+        from qlk711.flux import Batch
+
+        class Toy:
+            def total(self, p, x):
+                return p["w"] * x
+
+        data = Batch(jnp.ones((3, 3)), jnp.zeros((3, 3)), jnp.ones((3, 3)), jnp.ones(3))
+        params = {"w": jnp.asarray(0.7)}
+        tx = optax.chain(optax.clip_by_global_norm(1.0), optax.scale_by_adam())
+        state = (params, tx.init(params), params)
+        run = train_epoch(Toy())
+        ids = jnp.array([[0, 1], [2, -1]])
+        once, trace = run(state, data, data, (ids, ids), 0.5, 0.01)
+        one, _ = run(state, data, data, (ids[:1], ids[:1]), 0.5, 0.01)
+        self.assertAlmostEqual(
+            float(one[2]["w"]), float(params["w"] * MOMENTUM + one[0]["w"] * (1 - MOMENTUM)), places=6
+        )
+        two, _ = run(jax.device_put(jax.device_get(one)), data, data, (ids[1:], ids[1:]), 0.5, 0.01)
+        for x, y in zip(jax.tree.leaves(once), jax.tree.leaves(two), strict=True):
+            np.testing.assert_allclose(x, y, rtol=1e-6, atol=1e-8)
+        self.assertAlmostEqual(float(trace[0][-1]), float(np.arcsinh(one[0]["w"]) ** 2 / 2), places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
