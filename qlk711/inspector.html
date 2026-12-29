@@ -592,9 +592,11 @@
       const suffix = r?.startsWith("u")
         ? " · 更新 " + r.slice(1)
         : r
-          ? r === "score"
-            ? " · 综合选模"
-            : " · Te 选模"
+          ? r === "fixed"
+            ? " · 固定更新数"
+            : r === "score"
+              ? " · 综合选模"
+              : " · Te 选模"
           : "";
       const prefix =
         short &&

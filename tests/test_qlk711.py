@@ -291,6 +291,11 @@ class MetricsTest(unittest.TestCase):
     def test_extended_controls_and_selection(self):
         from qlk711.longfit import names, order, select
         from qlk711.resolved import arms
+        from qlk711.study import repeat_arms
+
+        self.assertEqual(
+            len(repeat_arms(None, dict.fromkeys(("guarded", "te", "total"), {"phase": "warm"}))), 12
+        )
 
         self.assertEqual(len(arms()), 8)
         self.assertEqual(len(names()), 26)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ import numpy as np
 from multistep.archive import cross_check
 from multistep.files import EX, REF, load_arrays, read, seal, sha, verify_inputs
 from multistep.metrics import FIELDS, Profiles
-from multistep.protocol import CANDIDATES, TIMES, VAL, require
+from multistep.protocol import CANDIDATES, SEED, TIMES, VAL, require
 from multistep.selection import validate_steps
 
 from .fit import freeze
@@ -108,6 +109,7 @@ def compile_registry(root, include_repeats=True):
             groups[f"seed_{seed}"] = replicas
             groups[f"resolved_{seed}"] = additional
     entries = {}
+    fixed = {}
     receipts = {k: sha(root / k / "lock.json") for k in ["warm", "longfit", *groups]}
 
     def register(key, folder, row):
@@ -137,6 +139,19 @@ def compile_registry(root, include_repeats=True):
             phase = "resolved_repeat"
         folder = root / stage
         cfg = read(folder / "design.json")
+        if phase not in ("repeat", "resolved_repeat"):
+            require(cfg["seed"] == SEED, "Unexpected primary seed")
+        if phase in ("focus", "repeat"):
+            require(
+                cfg["parent"]["study"] == sha(Path(__file__).with_name("study.py")),
+                "Control source changed",
+            )
+        if phase == "startup":
+            require(
+                cfg["parent"]["study"] == sha(Path(__file__).with_name("startup.py"))
+                and cfg["parent"]["warm"] == receipts["warm"],
+                "Startup source changed",
+            )
         require(
             cfg["dt"]
             == (RESOLVED if phase.startswith("resolved") else STARTUP if phase == "startup" else 2.0)
@@ -187,6 +202,17 @@ def compile_registry(root, include_repeats=True):
                 )
             if phase == "matrix" and arm.method.matched_update:
                 register(f"matched.{arm.key}", directory, read(directory / "result.json")["matched"])
+        if phase in ("repeat", "resolved_repeat"):
+            pick = (selections if phase == "repeat" else resolved)["guarded"]
+            if pick["phase"] in ("warm", "longfit") or pick["update"] == 0:
+                continue
+            source = next(a for a in groups[pick["phase"]] if a.key == pick["arm"])
+            match = next(a for a in arms if replace(a, key=source.key) == source)
+            name = f"{stage}.{match.key}.fixed"
+            v = read(folder / match.key / f"val_{pick['update']:03}.json")
+            fixed[stage] = dict(key=name, complete=v["complete"], step=pick["update"])
+            if v["complete"]:
+                register(name, folder / match.key, v)
     for goal in ("guarded", "te", "total"):
         selected = selections[goal]
         register("selected." + goal, root / selected["directory"], selected)
@@ -203,6 +229,7 @@ def compile_registry(root, include_repeats=True):
         entries=entries,
         selected_sha=sha(root / "selected.json"),
         include_repeats=include_repeats,
+        fixed=fixed,
         unique=len({r["snapshot"]["sha256"] for r in entries.values()}),
     )
 

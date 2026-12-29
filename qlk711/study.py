@@ -99,7 +99,9 @@ def ranking(root):
 
 
 def repeat_arms(root, rank):
-    baseline = [Arm(k, method(k)) for k in ("single2", "multi2", "multi4", "multi8")]
+    # Include each matched reset control. The 8-step differences were smaller
+    # than a single change in the solver's first-step branch on validation.
+    baseline = base_arms()
     for outcome in ("total", "guarded", "te"):
         rec = rank[outcome]
         if rec["phase"] == "warm" or rec["update"] == 0:
