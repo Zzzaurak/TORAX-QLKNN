@@ -63,7 +63,7 @@ def export_plain(folder, record, dest):
     return restored
 
 
-def make_step(path):
+def make_step(path, dt=2.0, tol=1e-5):
     import torax
     from torax import experimental as tx
     from torax._src.orchestration import step_function
@@ -74,7 +74,10 @@ def make_step(path):
             == sha(SOURCE / "vendor/torax_original" / filename),
             "Use the unmodified package for this test",
         )
+    verify_inputs([EX / "configs/baseline.json", SOURCE / "vendor/iterhybrid.mat2cols"])
     cfg = read(EX / "configs/baseline.json")
+    cfg["time_step_calculator"]["dt"] = dt
+    cfg["solver"].update(residual_tol=tol, residual_coarse_tol=tol)
     cfg["geometry"]["geometry_directory"] = str(SOURCE / "vendor")
     tr = cfg["transport"]["core_transport_models"]["qlknn"]
     del tr["model_path"]
@@ -85,7 +88,9 @@ def make_step(path):
     require(
         comp.collisionality_multiplier == 1.0
         and comp.ETG_correction_factor == 1.0 / 3
-        and comp.ITG_flux_ratio_correction == 1.0,
+        and comp.ITG_flux_ratio_correction == 1.0
+        and comp.rotation_mode.name == "OFF"
+        and not comp.clip_inputs,
         "Wrong effective transport settings",
     )
     step = tx.make_step_fn(tc)

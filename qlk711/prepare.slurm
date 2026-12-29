@@ -8,4 +8,10 @@ set -euo pipefail
 umask 077
 . ../activate.sh
 export JAX_PLATFORMS=cpu
-python -u -m qlk711.dataset "$@"
+git rev-parse HEAD
+if [[ "${1:-}" == "--coarse" ]]; then
+  shift
+  python -u -m qlk711.coarse "$@"
+else
+  python -u -m qlk711.dataset "$@"
+fi
