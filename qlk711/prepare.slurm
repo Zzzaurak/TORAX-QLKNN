@@ -1,0 +1,11 @@
+#!/bin/bash
+#SBATCH --job-name=tq711-data
+#SBATCH --cpus-per-task=5
+#SBATCH --mem=12G
+#SBATCH --time=00:45:00
+#SBATCH --output=../logs/prepare711-%j.log
+set -euo pipefail
+umask 077
+. ../activate.sh
+export JAX_PLATFORMS=cpu
+python -u -m qlk711.dataset "$@"
