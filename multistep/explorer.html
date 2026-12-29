@@ -574,8 +574,12 @@
       if (D.architecture) {
         document.title = "TORAX / QLKNN · 网络结构对照";
         document.querySelector("h1").textContent = "网络结构对照";
+        const policy =
+          D.train_cap > 16
+            ? "四种结构统一从 B 训练，每个 2 秒训练段最多用 " + D.train_cap + " 个内部步。"
+            : "原 MLP 复用第一阶段的训练，四组均重新推理。";
         $("costNote").textContent =
-          "四组均使用" + named(D.architecture) + "。原 MLP 复用第一阶段的训练，四组均重新推理。训练列为 120 次同步更新的总耗时，排除验证和首次编译。";
+          "四组均使用" + named(D.architecture) + "。" + policy + "训练列为 120 次同步更新的总耗时，排除验证和首次编译。";
       } else {
         ordered.sort(
           (a, b) =>

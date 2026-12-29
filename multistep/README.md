@@ -101,17 +101,19 @@ python -m multistep.replay "$run" --scheme tighter
 
 ## 第二阶段的结构对照
 
-在 12 个训练模型全部锁定后运行。只按 19 MW 验证最低分选择训练策略，若同分按推进段数和方法名确定。原 MLP 复用相同协议下已经完成的训练，另训三个结构，测试阶段重新求解这四个模型并逐值比对原 MLP 的预测。
+在 12 个训练模型全部锁定后运行。只按 19 MW 验证最低分选择训练策略，若同分按推进段数和方法名确定。默认训练段上限为 16，和第一阶段一致，原 MLP 复用已完成的训练。更改上限后四组全部从 B 重训，测试时重新求解四个模型并逐值比对原 MLP 的预测。
 
 ```bash
 parent=/path/to/paired-host
-out=/path/to/structure-v1
-python -m multistep.architecture train "$parent" "$out"
+out=/path/to/structure-128
+python -m multistep.architecture train "$parent" "$out" --train-cap 128
 python -m multistep.architecture test "$parent" "$out"
 python -m multistep.architecture summary "$parent" "$out"
 ```
 
-也可以提交 `sbatch multistep/architecture.slurm "$parent" "$out"`。结构实验与第一阶段使用并列的目录。各结构均复用 B 的 64 个参数张量，并继续更新所有原始层及新增层。
+也可以提交 `sbatch multistep/architecture.slurm "$parent" "$out" --train-cap 128`。结构实验与第一阶段使用并列的目录。各结构均复用 B 的 64 个参数张量，并继续更新所有原始层及新增层。
+
+原设置下仅加 LayerNorm 的一次更新在 22 MW、44 秒起点遇到训练步数上限，50 到 52 秒这一段需要第 17 个内部步。训练会记录 `failure_007.json` 并拒绝该更新。上例将结构对照统一切换到每段最多 128 步，容差保持 10⁻⁵，仍按 2 秒目标推进。此时必须用新目录，四组均重做前向、导数、恢复和训练检查。第一阶段的 16 步训练及验证、测试的 128 步检查都保持独立。续跑时传入相同上限，评测和汇总自动读取已记录的上限。
 
 - 仅加 LayerNorm 时，在 8 个子网的最后一个 tanh 隐藏层后做逐样本、跨 128 维特征的双精度归一化，ε 为 10⁻⁶，仿射缩放和偏移初始为 1 和 0。直接插入归一化会改变预训练网络的初始预测。
 - 仅加残差时，从同一隐藏表示接一个 128 → 32 → 1 的修正分支。第一层用固定种子的 Glorot 均匀初始化和 tanh，输出层的权重、偏置均为零。修正量在反标准化前加到标量输出上。
@@ -137,7 +139,7 @@ python "$export_dir/point_model.py" "$export_dir/multi8.npz" \
     coursework/data/point_val.npz "$export_dir/validation-predictions.npz"
 ```
 
-`B.npz` 是共同起点，`multi8.npz` 等对应各方法按 19 MW 选中的权重。导出结构对照时也会写出 `residual.npz`、`layernorm.npz` 和 `layernorm_residual.npz`。原 MLP 直接使用第一阶段的对应文件。模型包含 8 个子网的缩放、参数及结构信息。请保留随附的 QLKNN 许可和原始引用。
+`B.npz` 是共同起点，`multi8.npz` 等对应各方法按 19 MW 选中的权重。导出结构对照时也会写出 `residual.npz`、`layernorm.npz` 和 `layernorm_residual.npz`。若重训了原 MLP，另存为 `mlp.npz`。模型包含 8 个子网的缩放、参数及结构信息。请保留随附的 QLKNN 许可和原始引用。
 
 - 自备输入使用 `np.savez` 保存有限实数矩阵 `X` 和字符串数组 `feature_names`。列顺序为 `Zeff, Ati, Ate, An, q, smag, x, Ti_Te, logNustar`，最后一列是以 10 为底的对数。输入与归档同量纲，不要预先做网络标准化。
 - 输出文件包含 `prediction` 和 `output_names`。8 列依次为 `qi_itg, qe_itg, pfe_itg, qe_tem, qi_tem, pfe_tem, qe_etg, gamma_max`，保留原版主通量截断和比值重建。该接口只计算局部输出。连续轨迹还需要 TORAX 的状态、后处理量和求解器。

@@ -3,13 +3,24 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
-from multistep.architecture import check_interface, choose_method
+import multistep
+from multistep.architecture import (
+    arms,
+    check_interface,
+    choose_method,
+    training_limit,
+    variant_folder,
+)
+from multistep.files import method_dir, write
 from multistep.metrics import TITLES
-from multistep.protocol import FULL, TEST
+from multistep.protocol import EVAL_CAP, FULL, TEST, TRAIN_CAP
 from multistep.replay_variants import summarize
 from multistep.variants import (
     BOTH,
@@ -35,6 +46,30 @@ def trunk():
 
 
 class StructuralControls(unittest.TestCase):
+    def test_cap_change_requires_all_four_fits(self):
+        self.assertEqual(arms(TRAIN_CAP), (RESIDUAL, NORM, BOTH))
+        self.assertEqual(set(arms(128)), set(VARIANTS))
+        with self.assertRaises(ValueError):
+            arms(0)
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "structures"
+            parent = Path(tmp) / "study"
+            method = FULL[5]
+            for cap, expected in ((TRAIN_CAP, parent), (128, out / "mlp")):
+                write(out / "config.json", dict(train_cap=cap))
+                self.assertEqual(variant_folder(parent, out, PLAIN, method), method_dir(expected, method))
+
+    def test_scoped_training_limits_restore_on_failure(self):
+        modules = {
+            m: SimpleNamespace(TRAIN_CAP=TRAIN_CAP, EVAL_CAP=EVAL_CAP) for m in ("checks", "fit", "solver")
+        }
+        with patch.multiple(multistep, create=True, **modules):
+            with self.assertRaises(RuntimeError), training_limit(64):
+                self.assertTrue(all(m.TRAIN_CAP == 64 and m.EVAL_CAP == 128 for m in modules.values()))
+                self.assertEqual(TRAIN_CAP, 16)
+                raise RuntimeError("interrupted")
+        self.assertTrue(all(m.TRAIN_CAP == 16 for m in modules.values()))
+
     def test_19mw_only_and_ties(self):
         records = {m.name: dict(selected=dict(score=1), test=-1 if m.name == "multi4" else 0) for m in FULL}
         self.assertEqual(choose_method(records).segments, 2)

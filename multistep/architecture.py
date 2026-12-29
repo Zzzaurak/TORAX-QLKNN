@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -71,7 +72,35 @@ def parent_choice(parent: Path) -> tuple[Method, dict]:
     return method, records[method.name]["selected"]
 
 
-def configure(parent: Path, out: Path, method: Method, env: dict) -> str:
+def arms(cap: int) -> tuple:
+    """After a training cap change, start all four arms again from B."""
+    require(type(cap) is int and cap >= TRAIN_CAP, "Invalid training cap")
+    return (RESIDUAL, NORM, BOTH) if cap == TRAIN_CAP else (NORM, BOTH, PLAIN, RESIDUAL)
+
+
+@contextmanager
+def training_limit(cap: int):
+    """Set one static scan limit for every training call in this dedicated process.
+
+    The original first-stage modules are content-addressed. Bind just the three
+    imported training constants before any JIT tracing, restore them on exit, and
+    leave the parent verifier, protocol and 128-step evaluation path unchanged.
+    """
+    from . import checks, fit, solver
+
+    arms(cap)
+    modules = (checks, fit, solver)
+    require(all(m.TRAIN_CAP == TRAIN_CAP for m in modules), "Nested training cap change")
+    try:
+        for module in modules:
+            module.TRAIN_CAP = cap
+        yield
+    finally:
+        for module in modules:
+            module.TRAIN_CAP = TRAIN_CAP
+
+
+def configure(parent: Path, out: Path, method: Method, env: dict, cap: int) -> str:
     paths = ("architecture.py", "variants.py")
     binding = dict(
         parent=sha(parent / "lock_full.json"),
@@ -79,6 +108,9 @@ def configure(parent: Path, out: Path, method: Method, env: dict) -> str:
         seed=SEED,
         schedule=sha(parent / "schedule.npz"),
         env=env,
+        train_cap=cap,
+        eval_cap=EVAL_CAP,
+        trained=[v.name for v in arms(cap)],
         normalization="affine LayerNorm after the third tanh; unit scale, zero bias",
         eps=EPS,
         correction_width=WIDTH,
@@ -138,7 +170,8 @@ def train(parent: Path, out: Path, method: Method, binding: str, s, original, pa
     rng = read(parent / "rng.json")
     checks = out / "checks"
     checks.mkdir(exist_ok=True)
-    for v in (RESIDUAL, NORM, BOTH):
+    cap = read(out / "config.json")["train_cap"]
+    for v in arms(cap):
         p = params[v.name]
         directory = out / v.name
         directory.mkdir(exist_ok=True)
@@ -158,11 +191,10 @@ def train(parent: Path, out: Path, method: Method, binding: str, s, original, pa
             check = check_method(exp, method, initial["validation"], directory)
             selectors = read(out / "interface.json")["models"]
             require(spec["initial"] == selectors[v.name]["initial"], "Wrong initial tree")
-            base = parent if v == RESIDUAL else out / NORM.name
             if v.residual:
                 before = PLAIN if v == RESIDUAL else NORM
                 initial["zero_correction"] = check_initial_profiles(s, params[before.name], p)
-                source = read(method_dir(base, method) / "val_000.json")
+                source = read(variant_folder(parent, out, before, method) / "val_000.json")
                 np.testing.assert_allclose(
                     initial["validation"]["score"], source["score"], rtol=1e-10, atol=1e-13
                 )
@@ -203,11 +235,12 @@ def verify_variant(out: Path, method: Method, v, binding: str, arrays) -> dict:
     folder = method_dir(directory, method)
     result = read(folder / "result.json")
     history = read(folder / "history.json")
+    config = read(out / "config.json")
     key = dict(
         binding=sha(directory / "binding.json"),
         method=method.name,
         seed=SEED,
-        schedule=read(out / "config.json")["schedule"],
+        schedule=config["schedule"],
     )
     require(
         result["key"] == key
@@ -227,7 +260,7 @@ def verify_variant(out: Path, method: Method, v, binding: str, arrays) -> dict:
             and row["resets"] == list(plan.resets),
             "Unpaired update",
         )
-        validate_steps(row["steps"], [t0 + 2 * (j + 1) for j in plan.indices], TRAIN_CAP)
+        validate_steps(row["steps"], [t0 + 2 * (j + 1) for j in plan.indices], config["train_cap"])
         require(
             row["clipped"] == (row["norm"] > CLIP)
             and row["seconds"] > 0
@@ -277,8 +310,12 @@ def freeze(parent: Path, out: Path, method: Method, base: dict, *, verify_only: 
     for key, digest in cfg["code"].items():
         require(sha(HERE / key) == digest, "Architecture driver changed")
     arrays = load_arrays(parent / "schedule.npz")
-    records = {PLAIN.name: dict(selected=base, result=sha(method_dir(parent, method) / "result.json"))}
-    for v in (RESIDUAL, NORM, BOTH):
+    trained = arms(cfg["train_cap"])
+    require(cfg["trained"] == [v.name for v in trained] and cfg["eval_cap"] == EVAL_CAP, "Cap changed")
+    records = {}
+    if PLAIN not in trained:
+        records[PLAIN.name] = dict(selected=base, result=sha(method_dir(parent, method) / "result.json"))
+    for v in trained:
         records[v.name] = verify_variant(out, method, v, sha(out / "config.json"), arrays)
     seal(path, dict(records=records, config=sha(out / "config.json"), interface=sha(out / "interface.json")))
     print("ARCHITECTURES LOCKED", sha(path), flush=True)
@@ -286,7 +323,8 @@ def freeze(parent: Path, out: Path, method: Method, base: dict, *, verify_only: 
 
 
 def variant_folder(parent: Path, out: Path, v, method: Method) -> Path:
-    return method_dir(parent if v == PLAIN else out / v.name, method)
+    trained = arms(read(out / "config.json")["train_cap"])
+    return method_dir(out / v.name if v in trained else parent, method)
 
 
 def forecast(parent, out, method, records, s, original, params):
@@ -356,6 +394,7 @@ def summary(parent: Path, out: Path, method: Method, records: dict):
     folder = out / "predictions"
     completed = read(folder / "completed.json")
     choices = read(out / "interface.json")["models"]
+    cap = read(out / "config.json")["train_cap"]
     totals, individual, validation, frames = [], [], [], []
     runs = {}
     for v in VARIANTS:
@@ -430,7 +469,7 @@ def summary(parent: Path, out: Path, method: Method, records: dict):
         done = sum(r["complete"] for r in group)
         metrics = pooled(group) if done == 3 else {k: None for k in TITLES}
         meta = records[v.name]["selected"]
-        train_log = parent if v == PLAIN else out
+        train_log = out if v in arms(cap) else parent
         peak = measured_peak(train_log, result["first_start"], result["finished"])
         intervals = [t for row in history for t in row["steps"]]
         totals.append(
@@ -448,6 +487,8 @@ def summary(parent: Path, out: Path, method: Method, records: dict):
                 gpu_mib=peak,
                 clip_fraction=sum(r["clipped"] for r in history) / UPDATES,
                 train_internal=sum(t["accepted"] for t in intervals),
+                train_cap=cap,
+                above_original_cap=sum(t["accepted"] > TRAIN_CAP for t in intervals),
                 max_train_internal=max(t["accepted"] for t in intervals),
                 retried_train=sum(v - 1 for t in intervals for v in t["outer"]),
                 validation_failures=sum(not r["complete"] for r in validation if r["model"] == v.name),
@@ -468,7 +509,7 @@ def summary(parent: Path, out: Path, method: Method, records: dict):
             costs.append(dict(method=row["method"], train_s=row.pop("train_s")))
             rows.append(row)
         data = data_for_explorer(dict(summary=rows, costs=costs), runs)
-        render(out, dict(data, architecture=method.name))
+        render(out, dict(data, architecture=method.name, train_cap=cap))
     for r in totals:
         print("RESULT", r["model"], r["update"], r["val_score"], r["score"], r["complete"], flush=True)
 
@@ -480,18 +521,23 @@ def execute(args):
     method, base = parent_choice(parent)
     print("19 MW METHOD", method.name, base["score"], flush=True)
     with exclusive(out):
+        cap = args.train_cap
+        if cap is None:
+            cap = TRAIN_CAP if args.command == "train" else read(out / "config.json")["train_cap"]
+        print("TRAIN CAP", cap, "EVAL CAP", EVAL_CAP, "REFIT", [v.name for v in arms(cap)], flush=True)
         if args.command == "summary":
+            require(cap == read(out / "config.json")["train_cap"], "Use the recorded training cap")
             return summary(parent, out, method, freeze(parent, out, method, base, verify_only=True))
         with monitor(out, args.command, args.backend), isolated(out, args.backend) as (original, _, env):
             from .solver import Solver
 
-            binding = configure(parent, out, method, env)
+            binding = configure(parent, out, method, env, cap)
             initial = original.load_params(EX / "weights/B.pkl")
             plain_model, _ = original.q.load_model(EX / "weights/A")
             plain_output = np.asarray(
                 original.q.predict(initial, original.pointdata("train")[0], plain_model)
             )
-            with hidden_layers(original):
+            with hidden_layers(original), training_limit(cap):
                 s = Solver(original)
                 params = {v.name: original.jax.device_put(v.initialize(initial)) for v in VARIANTS}
                 interface = check_interface(s, original, plain_output, params)
@@ -513,6 +559,11 @@ def main():
     parser.add_argument("output", type=Path, help="New sibling output directory")
     parser.add_argument("--backend", choices=("gpu", "cpu"), default="gpu")
     parser.add_argument("--stop-after", type=int, default=UPDATES)
+    parser.add_argument(
+        "--train-cap",
+        type=int,
+        help="Uniform training step limit. Changing it refits all four arms from B in a new directory.",
+    )
     args = parser.parse_args()
     require(
         0 < args.stop_after <= UPDATES and (args.command == "train" or args.stop_after == UPDATES),

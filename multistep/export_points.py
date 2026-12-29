@@ -140,8 +140,9 @@ def export(parent: Path, dest: Path, *, extend: bool, structures: Path | None, w
 
         m, base = parent_choice(parent)
         records = freeze(parent, structures, m, base, verify_only=True)
+        trained = read(structures / "config.json")["trained"]
         for v in VARIANTS:
-            if v != PLAIN:
+            if v.name in trained:
                 entries[v.name] = (variant_folder(parent, structures, v, m), v, records[v.name]["selected"])
     selected = {
         k: dict(architecture=v.name, update=c["update"], snapshot=c["snapshot"])
