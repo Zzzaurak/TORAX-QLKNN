@@ -8,6 +8,7 @@ SCHEMES = {
     "sharper": ({"0": 0.0625, "2": 2.0}, 1e-5),
     "one": (1.0, 1e-5),
     "half": (0.5, 1e-5),
+    "quarter": (0.25, 1e-5),
     "fine": (0.125, 1e-5),
     "tight": (2.0, 1e-6),
 }
@@ -38,7 +39,14 @@ def requested(catalog, scheme):
             or k.startswith("warm.")
             or (scheme == "main" and k in ("longfit.fine_q1_e24", "longfit.paired_q1_e24"))
         )
-    return [k for k in DIAG_KEYS if k in keys]
+    rollout = (
+        "matrix.multi2.score",
+        "matrix.multi4.score",
+        "matrix.multi8.score",
+        "structures.mlp.score",
+        "structures.residual.score",
+    )
+    return [k for k in (*DIAG_KEYS, *rollout) if k in keys]
 
 
 def own_setting(name, scheme):

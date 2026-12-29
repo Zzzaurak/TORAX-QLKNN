@@ -9,7 +9,10 @@ umask 077
 . ../activate.sh
 export JAX_PLATFORMS=cpu
 git rev-parse HEAD
-if [[ "${1:-}" == "--features10" ]]; then
+if [[ "${1:-}" == "--origins" ]]; then
+  shift
+  python -u -m qlk711.controls "$@"
+elif [[ "${1:-}" == "--features10" ]]; then
   shift
   python -u -m qlk711.features10 "$@"
 elif [[ "${1:-}" == "--control10" ]]; then

@@ -37,6 +37,8 @@ python -m qlk711.predict "$model" ../prediction-711 --scheme resolved --powers 1
 
 `predict` 使用原版 TORAX 的 `model_path` 读入普通 MLP 的 `.qlknn`，在每个 2 秒目标处限制剩余步长。启动段取值由求解器配置给出，保存在 `setup.json` 中。`profiles_*.npz` 存放完整精度剖面，`profiles_*.json` 中的 `accepted_dt_s` 为各区间实际步长。若使用主实验的权重，请同时改用 `selected.guarded` 和 `--scheme main`。带 LayerNorm 或残差的模型需要 [函数式接口](physics.py) 进行全程推理。
 
+所有结构都可把上例的 `selected["native"]` 和 `selected["native_sha256"]` 改为 `selected["file"]` 和 `selected["sha256"]`。此时 `predict` 自动读取导出包里的数值型 NPZ，并在临时 TORAX 副本内调用函数式接口。训练目录的原始快照不含完整缩放数据，须先运行 `qlk711.export`。
+
 若只需局部通量，用权重包里的 `point.py` 运行 `python point.py <权重.npz> example.npz out.npz`。只需 NumPy，不会推进输运方程。文件中 `X` 为 N × 10 的原生特征，`features` 须与 [point.py](point.py) 一致。输出中的 `flux` 是空间平滑前的三通道 gyro-Bohm 总通量，`modes` 是模型推算的八项输出。
 
 ## 完整复现实验
@@ -56,6 +58,7 @@ sbatch --wait qlk711/run.slurm warm "$run"
 sbatch --wait qlk711/prepare.slurm --coarse "$run"
 sbatch --wait qlk711/ablate.slurm "$run"
 sbatch --wait qlk711/run.slurm fit "$run" matrix --cap 32
+sbatch --wait --time=02:30:00 --mem=20G qlk711/prepare.slurm --origins "$run"
 sbatch --wait qlk711/run.slurm fit "$run" structures --cap 32
 sbatch --wait qlk711/run.slurm study "$run" focus --cap 32
 for seed in 20261311 20261412
@@ -69,7 +72,7 @@ do
   sbatch --wait qlk711/run.slurm resolved "$run" --seed "$seed" --cap 32
 done
 JAX_PLATFORMS=cpu python -m qlk711.catalog "$run"
-for scheme in main startup resolved sharper one half fine tight
+for scheme in main startup resolved sharper one half quarter fine tight
 do
   sbatch --wait qlk711/run.slurm evaluate "$run" --scheme "$scheme"
   python -m qlk711.audit "$run" --scheme "$scheme"
@@ -86,7 +89,7 @@ sbatch --wait qlk711/prepare.slurm "$run/data" --test-only
 | main | 全程 2 秒 | selected.guarded |
 | startup | 前 2 秒为 0.5 秒，随后 2 秒 | startup.guarded |
 | resolved | 前 2 秒为 0.125 秒，随后 2 秒 | resolved.guarded |
-| sharper、one、half、fine、tight | 前 2 秒为 0.0625 秒、全程 1、0.5、0.125 秒或收紧容差 | 只评估已选权重 |
+| sharper、one、half、quarter、fine、tight | 前 2 秒为 0.0625 秒、全程 1、0.5、0.25、0.125 秒或收紧容差 | 只评估已选权重 |
 
 `guarded` 在相应逐点起点的 19 MW 综合误差上限内选电子温度 RMSE 最小的权重。`te` 只按该温度指标选，`total` 按原综合误差选。`warm.A` 为官方 7_11，`warm.B` 为按主实验验证综合误差选出的逐点模型。各子实验的选择在 `catalog.json` 中可追踪。测试记录按完全相同的权重摘要去重。各实验保留所有 19 MW 常规候选，三个功率均完成后才计入测试均值。额外两份训练顺序共享逐点初始化，不能当作独立场景。
 
@@ -113,7 +116,7 @@ do
     python -m qlk711.recheck "$run" "$review/$source" --engine resolution --resolution "$run/$source" --scheme "$scheme"
   done
 done
-python -m qlk711.legacy_replay "$review/legacy" --prior "$prior" --test-root "$run" --schemes main startup resolved sharper one half fine tight
+python -m qlk711.legacy_replay "$review/legacy" --prior "$prior" --test-root "$run" --schemes main startup resolved sharper one half quarter fine tight
 python -m qlk711.compare "$run" "$review/comparison" --prior "$prior" --legacy-replays "$review/legacy"
 python -m qlk711.inspector "$run" "$review/index.html" --prior "$prior" --legacy-replays "$review/legacy"
 python -m qlk711.inspector "$run" "$review/validation.html" --validation
