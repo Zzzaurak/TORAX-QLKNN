@@ -80,3 +80,15 @@ python -m multistep report "$run"
 | `report_first/`、`report_full/` | 逐功率、逐帧、分时误差、成本、等推进量、粗细网格敏感性、集成数组和图 |
 
 每组显存是同一进程在该组运行区间内的采样峰值，包含缓存。检查阶段单列编译或缓存加载耗时。集成推理成本按两个模型串行运行的耗时相加。粗细参考只切换计分标签，保留相同权重、预测和训练尺度。
+
+## 独立的 CPU 求解与敏感性检查
+
+在新预测全部完成并下载后，可用同一份锁文件建立 CPU 环境，逐段调用发布版 `train_joint.advance_to`。这条复算路径不使用新训练循环，不重新选权。
+
+```bash
+python -m multistep.replay "$run"
+python -m multistep.replay "$run" --scheme half-step
+python -m multistep.replay "$run" --scheme tighter
+```
+
+默认模式在三个测试功率上逐值比较 CPU 与主实验预测，沿用原始比较器的绝对容差 10⁻⁹ 和相对容差 10⁻⁷。`half-step` 把预测求解器的固定内部步长改成 1 秒，`tighter` 把两档残差容差收紧至 10⁻⁶。两种诊断均保持 2 秒评分间隔和原始细参考。它们与 `report` 中只改变参考标签的粗细对照分别输出。结果按设置写入 `cpu/<设置>/`。传入 `--extend` 可在不改动首轮文件的情况下补算追加模型。
