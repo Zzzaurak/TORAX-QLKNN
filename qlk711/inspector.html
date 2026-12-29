@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>电子温度与 80 秒输运轨迹 · QLKNN 7_11</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #102e3a;
+      --dim: #46636f;
+      --line: #d2dfe2;
+      --paper: #fff;
+      --a: #006f64;
+      --b: #ae5019;
+      --area: #edf4f4;
+      --muted: #627780;
+      --focus: #e1f2ef;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font:
+        15px/1.6 system-ui,
+        "Noto Sans CJK SC",
+        "Microsoft YaHei",
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1230px;
+      margin: auto;
+      padding: 24px clamp(16px, 4vw, 54px) 45px;
+    }
+    header,
+    .row,
+    .tabs,
+    .tools,
+    .meta,
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row,
+    .tools {
+      justify-content: space-between;
+    }
+    header {
+      border-bottom: 2px solid var(--ink);
+      padding: 0 0 15px;
+    }
+    header b {
+      font:
+        650 15px/1.2 ui-monospace,
+        monospace;
+      letter-spacing: 0.08em;
+      color: var(--a);
+    }
+    h1 {
+      margin: 22px 0 4px;
+      font-size: clamp(24px, 3.4vw, 36px);
+      line-height: 1.32;
+      letter-spacing: -0.02em;
+    }
+    p {
+      margin: 0;
+      color: var(--dim);
+    }
+    h2 {
+      font-size: 18px;
+      line-height: 1.3;
+      margin: 0;
+    }
+    select,
+    input,
+    button {
+      font: inherit;
+      color: inherit;
+      accent-color: var(--a);
+    }
+    select,
+    button {
+      background: var(--paper);
+      border: 1px solid #a3b7be;
+      border-radius: 5px;
+      min-height: 38px;
+      padding: 5px 10px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    select:hover,
+    button:hover {
+      border-color: var(--a);
+      background: var(--area);
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #5ac7b5;
+      outline-offset: 3px;
+    }
+    label,
+    small,
+    .legend,
+    .sub {
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .model-select {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: end;
+      gap: 15px;
+      margin: 20px 0 12px;
+    }
+    .model-select label {
+      display: grid;
+      gap: 5px;
+      min-width: 0;
+      font-weight: 650;
+    }
+    .model-select select {
+      width: 100%;
+      font: 550 15px/1.6 system-ui;
+      background-color: var(--paper);
+    }
+    .teal,
+    #a {
+      color: var(--a);
+    }
+    .amber,
+    #b {
+      color: var(--b);
+    }
+    #swap {
+      font-size: 18px;
+      height: 39px;
+    }
+    .meta {
+      margin-top: 14px;
+      gap: 20px;
+    }
+    .meta label,
+    .tools label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin: 18px 0 24px;
+      border-block: 1px solid var(--line);
+      padding: 14px 0;
+      gap: 12px;
+    }
+    .metrics b {
+      font-size: clamp(19px, 2.5vw, 28px);
+      display: block;
+      line-height: 1.4;
+      font-weight: 580;
+    }
+    .metrics small {
+      display: block;
+    }
+    .panels {
+      display: grid;
+      grid-template-columns: 1.12fr 1fr;
+      gap: 28px;
+      margin: 16px 0 10px;
+    }
+    article {
+      min-width: 0;
+    }
+    article .row {
+      min-height: 39px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      font-family: inherit;
+      overflow: visible;
+      color: var(--dim);
+    }
+    #trend {
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+    svg text {
+      fill: currentColor;
+      font-size: 12px;
+    }
+    .legend {
+      gap: 16px;
+    }
+    .legend span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend i {
+      width: 22px;
+      border-top: 3px solid;
+    }
+    .legend span:nth-child(2) i {
+      border-top-style: dashed;
+    }
+    .legend span:nth-child(3) i {
+      border-top-width: 1.6px;
+    }
+    .readout {
+      min-height: 23px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .timeline {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--area);
+      padding: 9px 16px;
+      border-radius: 6px;
+    }
+    .timeline input {
+      flex: 1;
+      min-width: 40px;
+    }
+    output {
+      font:
+        650 16px/1.5 ui-monospace,
+        monospace;
+      min-width: 55px;
+      white-space: nowrap;
+    }
+    .note {
+      font-size: 13px;
+      margin: 11px 0 24px;
+    }
+    section {
+      border-top: 1px solid var(--ink);
+      padding: 17px 0;
+      margin-top: 12px;
+    }
+    .tools {
+      margin-bottom: 12px;
+    }
+    .scroll {
+      overflow: auto;
+      max-height: 510px;
+      border-bottom: 1px solid var(--line);
+    }
+    table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: 100%;
+      font-size: 13px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    th,
+    td {
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      font-weight: 600;
+      background: var(--area);
+      color: var(--dim);
+      position: sticky;
+      top: 0;
+      text-align: right;
+      z-index: 1;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr.hl td {
+      background: var(--focus);
+    }
+    td button {
+      font-size: 12px;
+      min-height: 27px;
+      padding: 1px 8px;
+      margin-inline-start: 6px;
+    }
+    .foot {
+      padding: 12px 0;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    #stepNote {
+      display: block;
+      margin-top: 6px;
+    }
+    details {
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--a);
+      font-weight: 600;
+    }
+    details p {
+      margin: 8px 0;
+    }
+    @media (max-width: 800px) {
+      .panels {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .metrics {
+        grid-template-columns: 1fr 1fr;
+        margin: 12px 0 18px;
+      }
+      .model-select {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      #swap {
+        justify-self: end;
+        min-height: 30px;
+        height: 30px;
+        padding: 0 12px;
+      }
+      header {
+        gap: 10px;
+      }
+      .meta {
+        gap: 10px;
+      }
+      .legend {
+        gap: 8px;
+        font-size: 12px;
+      }
+      .timeline {
+        gap: 6px;
+        padding: 7px 9px;
+      }
+      .tools {
+        gap: 9px;
+      }
+      .model-select select {
+        font-size: 14px;
+      }
+      header label {
+        max-width: 100%;
+      }
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --ink: #e3edf3;
+        --dim: #b5c7cd;
+        --line: #34515c;
+        --a: #64d8c2;
+        --b: #ffb07d;
+        --paper: #0e2028;
+        --area: #18343e;
+        --muted: #bbced4;
+        --focus: #1b3e41;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <b>TORAX / QLKNN 7_11</b><label>求解设置　<select id="scheme"></select></label>
+    </header>
+    <h1>80 秒连续预测的误差来自哪里</h1>
+    <p id="intro"></p>
+    <div class="model-select">
+      <label class="teal">对照甲<select id="a"></select></label>
+      <button id="swap" type="button" aria-label="交换两种方法">⇄</button>
+      <label class="amber">对照乙<select id="b"></select></label>
+    </div>
+    <div class="meta">
+      <label
+        ><span id="powerLabel">测试功率</span
+        ><select id="power"></select>
+        MW</label
+      >
+      <label
+        >观察量<select id="field">
+          <option value="1">电子温度</option>
+          <option value="0">离子温度</option>
+          <option value="2">电子密度</option>
+        </select></label
+      >
+      <span class="legend"
+        ><span class="teal"><i></i>甲</span><span class="amber"><i></i>乙</span
+        ><span><i></i>数值参考</span></span
+      >
+    </div>
+    <div class="metrics" id="metrics" aria-live="polite"></div>
+    <div class="panels">
+      <article>
+        <div class="row">
+          <h2 id="trendLabel">分时误差</h2>
+          <label><input id="zoom" type="checkbox" /> 放大 4–80 秒</label>
+        </div>
+        <svg id="trend" role="img" aria-label="按时刻展示两种方法的均方根误差"></svg>
+        <div class="readout" id="atTime"></div>
+      </article>
+      <article>
+        <div class="row">
+          <h2 id="profileLabel">径向剖面</h2>
+          <label><input id="bias" type="checkbox" /> 与参考的差</label>
+        </div>
+        <svg id="profile" role="img" aria-label="当前时刻的径向剖面与参考轨迹"></svg>
+        <div class="readout" id="atRadius"></div>
+      </article>
+    </div>
+    <div class="timeline">
+      <button id="prev" aria-label="前一帧">−2 s</button>
+      <input id="time" type="range" min="0" max="39" value="0" aria-label="预测时刻" /><output
+        id="stamp"
+        for="time"
+      ></output>
+      <button id="next" aria-label="后一帧">+2 s</button>
+    </div>
+    <p class="note">
+      上方指标使用当前功率。剖面图淡色区域为未计分的单元。放大只改变时间轴显示范围，指标始终计算初始帧之后的 40
+      次预测。
+    </p>
+    <section>
+      <div class="tools">
+        <h2 id="scopeTitle">三种测试功率的均值</h2>
+        <label>显示<select id="which"></select></label>
+        <label
+          >排序<select id="sort">
+            <option value="te_keV">电子温度 RMSE</option>
+            <option value="score">综合误差</option>
+            <option value="te_early">前 20 秒电子温度</option>
+            <option value="te_late">后 60 秒电子温度</option>
+            <option value="te_first">第 2 秒电子温度</option>
+            <option value="name">原顺序</option>
+          </select></label
+        ><button id="export">导出表格</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>方法</th>
+              <th>更新</th>
+              <th id="column1">验证 Te</th>
+              <th id="column2">测试 Te</th>
+              <th>前 20 秒 Te</th>
+              <th>后 60 秒 Te</th>
+              <th>离子温度</th>
+              <th>电子密度</th>
+              <th>综合误差</th>
+              <th>对照</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="foot" id="stepNote"></p>
+      <details>
+        <summary>怎样读这些结果</summary>
+        <p id="scopeHelp">
+          18、20、22 MW 用于训练，19 MW 仅用于选择候选。测试功率为 17、21、23
+          MW。每条测试轨迹从相同初态出发，中途不重置。时间与半径切片是相关观测，不能作独立重复。
+        </p>
+        <p>
+          表中温度为 keV，密度为 10¹⁹ m⁻³，均为 RMSE。按训练尺度归一化后，对 0.25 ≤ ρ &lt; 0.90 的 16
+          个单元做体积加权，平均三个物理量的平方误差得到综合误差。每列越低越好。
+        </p>
+        <p id="ruleHelp">
+          “兼顾两项”取 19 MW
+          综合误差不高于相同数值设置下逐点起点的候选中电子温度误差最低者。常规设置与启动段加密分别选模，其他设置只重算冻结权重。表格排序不参与选模。
+        </p>
+        <p id="moreHelp">
+          同一权重可能由不同规则选中，数值对应同一条轨迹。验证列缺失代表没有按当前设置做选模。离线平均取单步与纯多步的完整剖面再计分。原始模拟仅改变加热功率。
+        </p>
+      </details>
+    </section>
+  </main>
+  <script type="application/json" id="data">
+    __EXPERIMENT_DATA__
+  </script>
+  <script>
+    "use strict";
+    const D = JSON.parse(document.getElementById("data").textContent);
+    const $ = (id) => document.getElementById(id);
+    const schemes = {
+      main: "主实验 · 2 秒",
+      startup: "启动段加密 · 前 2 秒用 0.5 秒",
+      half: "全程 0.5 秒",
+      fine: "全程 0.125 秒",
+      tight: "2 秒 · 容差 10⁻⁶",
+    };
+    const categories = {
+      legacy: "上一轮 10D",
+      fit: "逐点训练候选",
+      grid: "时间采样对照",
+      selected: "主实验选中权重",
+      warm: "官方与逐点微调",
+      matrix: "训练策略",
+      ensemble: "离线平均",
+      structures: "网络结构",
+      focus: "电子温度对照",
+      matched: "等推进量",
+      startup: "启动段加密",
+    };
+    const names = {
+      published: "原项目两步纯多步",
+      previous: "上轮 8 步残差",
+      point10: "原项目逐点起点",
+      A: "官方 7_11 A",
+      B: "逐点微调 B",
+      local: "逐点损失最低",
+      te: "电子温度最低",
+      guarded: "兼顾两项",
+      total: "综合最低",
+      single: "单步重置",
+      multi: "纯多步",
+      equal: "等权损失",
+      scheduled: "计划采样",
+      mlp: "原网络",
+      residual: "仅残差",
+      layernorm: "仅 LayerNorm",
+      layernorm_residual: "归一化与残差",
+      official_start: "官方起点",
+      local_start: "逐点损失起点",
+      te_start: "电子温度起点",
+      without_local: "不加逐点损失",
+      te4: "电子温度 ×4",
+      te4_lr: "电子温度 ×4 · 较大学习率",
+      onset: "增加初始窗",
+      te4_onset: "初始窗与温度 ×4",
+      te4_onset_lr: "初始窗与温度 ×4 · 较大学习率",
+      te4_early: "前段加权与温度 ×4",
+      local2: "逐点损失起点 · 2 步",
+      balanced_te2: "B 强化 · 2 步",
+      balanced_te8: "B 强化 · 8 步",
+      local_te2: "逐点强化 · 2 步",
+      local_te8: "逐点强化 · 8 步",
+    };
+    const fields = ["离子温度", "电子温度", "电子密度"],
+      units = ["keV", "keV", "10¹⁹ m⁻³"],
+      mkeys = ["ti_keV", "te_keV", "ne_1e19_m3"];
+    const fmt = (v, n = 4) => (v == null ? "—" : Number(v).toFixed(n));
+    const cat = (k) => k.split(".")[0],
+      catlabel = (k) => categories[k] || k.replace("seed_", "复验种子 ");
+    function label(key, short = false) {
+      if (D.labels?.[key]) return D.labels[key];
+      const [scope, k, r] = key.split(".");
+      let main = names[k] || k;
+      if (/^(single|multi|equal|scheduled)[248]$/.test(k)) main = k.slice(-1) + " 步" + names[k.slice(0, -1)];
+      if (scope === "ensemble") main = k + " 步预测平均";
+      if (scope === "matched") main += " · 240 段";
+      const suffix = r?.startsWith("u")
+        ? " · 更新 " + r.slice(1)
+        : r
+          ? r === "score"
+            ? " · 综合选模"
+            : " · Te 选模"
+          : "";
+      const prefix =
+        short && !scope.startsWith("seed_") && !["selected", "startup"].includes(scope)
+          ? ""
+          : catlabel(scope) + " / ";
+      return prefix + main + suffix;
+    }
+    const records = () => D.groups[$("scheme").value].records;
+    const option = (parent, text, value) => parent.appendChild(new Option(text, value));
+    function loadScheme() {
+      let keys = records().map((r) => r.key),
+        groups = Array.from(new Set(keys.map(cat)));
+      groups.sort((a, b) => {
+        const order = [
+          "selected",
+          "warm",
+          "legacy",
+          "startup",
+          "matrix",
+          "ensemble",
+          "structures",
+          "focus",
+          "matched",
+          "fit",
+          "grid",
+        ];
+        return (order.includes(a) ? order.indexOf(a) : 10) - (order.includes(b) ? order.indexOf(b) : 10);
+      });
+      $("which").replaceChildren();
+      option($("which"), "全部", "all");
+      for (const id of ["a", "b"]) {
+        let s = $(id);
+        s.replaceChildren();
+        for (const g of groups) {
+          if (id === "a") option($("which"), catlabel(g), g);
+          const block = document.createElement("optgroup");
+          block.label = catlabel(g);
+          s.appendChild(block);
+          for (const k of keys.filter((k) => cat(k) === g)) option(block, label(k), k);
+        }
+      }
+      const best = D.defaultModel || ($("scheme").value === "startup" ? "startup.guarded" : "selected.guarded");
+      $("a").value = keys.includes(best) ? best : keys[0];
+      $("b").value =
+        ["legacy.previous", "warm.A"].find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
+      $("intro").textContent =
+        "19 MW 锁定候选  /  17、21、23 MW 留出测试  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";
+      const bad = D.groups[$("scheme").value].failed;
+      $("stepNote").textContent =
+        "仅显示三个功率均完成 80 秒的结果。" +
+        (bad.length ? "本设置有 " + bad.length + " 条未完成的独立轨迹。" : "所有独立预测均完成。") +
+        " 同一权重在不同选择规则下可能重复出现。";
+      if (D.validation) {
+        $("intro").textContent = "仅限 19 MW 验证  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";
+        $("stepNote").textContent =
+          "本页只列出已完成 80 秒的验证轨迹，不含留出预测。逐点微调的更新次数与联合训练分开计算。";
+      }
+      render();
+      renderRows();
+    }
+    function get(key) {
+      let g = D.groups[$("scheme").value];
+      return g.sets[g.records.find((r) => r.key === key).id][$("power").value];
+    }
+    function activeRows() {
+      const selected = $("which").value,
+        sort = $("sort").value;
+      let rows = records().filter((r) => selected === "all" || cat(r.key) === selected);
+      if (sort !== "name") rows.sort((a, b) => a[sort] - b[sort]);
+      return rows;
+    }
+    function renderRows() {
+      $("rows").replaceChildren();
+      for (const r of activeRows()) {
+        const tr = document.createElement("tr");
+        if ([$("a").value, $("b").value].includes(r.key)) tr.className = "hl";
+        for (const value of [
+          label(r.key, true),
+          r.update ?? "—",
+          fmt(D.validation ? r.te_first : r.val_te),
+          fmt(r.te_keV),
+          fmt(r.te_early),
+          fmt(r.te_late),
+          fmt(r.ti_keV),
+          fmt(r.ne_1e19_m3),
+          fmt(r.score, 6),
+        ]) {
+          tr.insertCell().textContent = value;
+        }
+        const cell = tr.insertCell();
+        for (const id of ["a", "b"]) {
+          let btn = document.createElement("button");
+          btn.textContent = id === "a" ? "甲" : "乙";
+          btn.setAttribute("aria-label", label(r.key) + " 选为 " + btn.textContent);
+          btn.onclick = () => {
+            $(id).value = r.key;
+            render();
+            renderRows();
+          };
+          cell.appendChild(btn);
+        }
+        $("rows").appendChild(tr);
+      }
+    }
+    function graph(id, series, xx, ticks, title, selected, region) {
+      const svg = $(id),
+        W = Math.max(275, svg.getBoundingClientRect().width),
+        H = 260,
+        L = 48,
+        R = W - 16,
+        T = 15,
+        B = 215;
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      svg.replaceChildren();
+      const values = series.flatMap((s) => s.y);
+      const min = Math.min(0, ...values),
+        max = Math.max(0, ...values);
+      const raw = (max - min || 1) / 4,
+        dec = Math.pow(10, Math.floor(Math.log10(raw)));
+      const delta = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((v) => v * dec).find((v) => v >= raw) || 10 * dec;
+      const low = delta * Math.floor(min / delta),
+        high = Math.max(delta, delta * Math.ceil(max / delta));
+      const X = (x) => L + ((R - L) * (x - xx[0])) / (xx[xx.length - 1] - xx[0]),
+        Y = (y) => B - ((B - T) * (y - low)) / (high - low);
+      function add(name, attrs, text) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        if (text != null) el.textContent = text;
+        svg.appendChild(el);
+        return el;
+      }
+      if (region)
+        for (const [a, b] of [
+          [xx[0], 0.25],
+          [0.9, xx.at(-1)],
+        ])
+          add("rect", { x: X(a), y: T, width: X(b) - X(a), height: B - T, fill: "var(--area)" });
+      for (let j = 0; j < 10; j++) {
+        let value = low + j * delta;
+        if (value > high + delta * 0.01) break;
+        add("line", {
+          x1: L,
+          x2: R,
+          y1: Y(value),
+          y2: Y(value),
+          stroke: Math.abs(value) < 1e-10 ? "var(--muted)" : "var(--line)",
+        });
+        add("text", { x: L - 7, y: Y(value) + 4, "text-anchor": "end" }, String(+value.toFixed(6)));
+      }
+      for (const tick of ticks) add("text", { x: X(tick), y: B + 19, "text-anchor": "middle" }, tick);
+      add("text", { x: (R + L) / 2, y: H - 2, "text-anchor": "middle" }, title);
+      if (selected >= 0)
+        add("line", {
+          x1: X(xx[selected]),
+          x2: X(xx[selected]),
+          y1: T,
+          y2: B,
+          stroke: "var(--muted)",
+          "stroke-dasharray": "3 3",
+        });
+      for (const s of series) {
+        add("polyline", {
+          points: s.y.map((v, i) => [X(xx[i]), Y(v)].join(",")).join(" "),
+          fill: "none",
+          stroke: s.color,
+          "stroke-width": s.width || 2.3,
+          "stroke-dasharray": s.dash || "none",
+          "stroke-linejoin": "round",
+        });
+        if (selected >= 0)
+          add("circle", {
+            cx: X(xx[selected]),
+            cy: Y(s.y[selected]),
+            r: 3.7,
+            fill: s.color,
+            stroke: "var(--paper)",
+            "stroke-width": 1.25,
+          });
+      }
+      return (e) => {
+        let rect = svg.getBoundingClientRect(),
+          d = ((e.clientX - rect.left) * W) / rect.width;
+        return Math.max(0, Math.min(xx.length - 1, Math.round(((d - L) / (R - L)) * (xx.length - 1))));
+      };
+    }
+    let ri = 6;
+    function render() {
+      const f = +$("field").value,
+        unit = units[f],
+        idx = +$("time").value,
+        start = +$("zoom").checked,
+        bias = $("bias").checked;
+      const a = get($("a").value),
+        b = get($("b").value),
+        z = D.powers[$("power").value];
+      const av = a.m[mkeys[f]],
+        bv = b.m[mkeys[f]],
+        pct = bv ? 100 * (av / bv - 1) : null;
+      $("metrics").innerHTML = [
+        ["甲 · " + fields[f] + " RMSE", fmt(av), unit, "teal"],
+        ["乙 · " + fields[f] + " RMSE", fmt(bv), unit, "amber"],
+        ["甲相对乙", pct == null ? "—" : (pct > 0 ? "+" : "") + fmt(pct, 1) + "%", "负值表示 甲误差更低", ""],
+        ["综合误差 · 甲 / 乙", fmt(a.m.score, 5), "/ " + fmt(b.m.score, 5), ""],
+      ]
+        .map(
+          (v) =>
+            "<div><small>" +
+            v[0] +
+            '</small><b class="' +
+            v[3] +
+            '">' +
+            v[1] +
+            "</b><small>" +
+            v[2] +
+            "</small></div>",
+        )
+        .join("");
+      $("trendLabel").textContent = fields[f] + " RMSE · " + unit;
+      $("profileLabel").textContent =
+        (idx + 1) * 2 + " 秒" + fields[f] + (bias ? "偏差" : "剖面") + " · " + unit;
+      const xx = Array.from({ length: 40 - start }, (_, i) => (i + 1 + start) * 2);
+      const plots = (u, v) => [
+        { color: "var(--a)", y: u },
+        { color: "var(--b)", y: v, dash: "6 4" },
+      ];
+      const pos = graph(
+        "trend",
+        plots(
+          a.t.slice(start).map((d) => d[f]),
+          b.t.slice(start).map((d) => d[f]),
+        ),
+        xx,
+        [xx[0], 20, 40, 60, 80],
+        "物理时间（秒）",
+        idx - start,
+        false,
+      );
+      const choose = (e) => {
+        let j = pos(e) + start;
+        if (j !== +$("time").value) {
+          $("time").value = j;
+          render();
+        }
+      };
+      $("trend").onpointerdown = choose;
+      $("trend").onpointermove = (e) => {
+        if (e.pointerType === "mouse" || e.buttons) choose(e);
+      };
+      const ref = z.truth[idx].map((v) => v[f]);
+      const sample = (model) => model.p[idx].map((x, j) => x[f] - (bias ? ref[j] : 0));
+      const u = sample(a),
+        v = sample(b),
+        vals = plots(u, v);
+      vals.unshift({ color: "var(--muted)", y: bias ? ref.map(() => 0) : ref, width: 1.4 });
+      const radial = graph("profile", vals, z.rho, [0.1, 0.3, 0.5, 0.7, 0.9], "归一化半径 ρ", ri, true);
+      const move = (e) => {
+        const j = radial(e);
+        if (j !== ri) {
+          ri = j;
+          render();
+        }
+      };
+      $("profile").onpointerdown = move;
+      $("profile").onpointermove = (e) => {
+        if (e.pointerType === "mouse" || e.buttons) move(e);
+      };
+      const show = (s, u, v) =>
+        "<b>" +
+        s +
+        '</b><span class="teal">甲 ' +
+        fmt(u) +
+        '</span><span class="amber">乙 ' +
+        fmt(v) +
+        "</span>";
+      $("atTime").innerHTML = show((idx + 1) * 2 + " s", a.t[idx][f], b.t[idx][f]);
+      $("atRadius").innerHTML =
+        show("ρ " + fmt(z.rho[ri], 2), u[ri], v[ri]) + (bias ? "" : "<span>参考 " + fmt(ref[ri]) + "</span>");
+      $("stamp").textContent = (idx + 1) * 2 + " 秒";
+      $("prev").disabled = idx === start;
+      $("next").disabled = idx === 39;
+    }
+    for (const p of Object.keys(D.powers)) option($("power"), p, p);
+    if (D.powers["21"]) $("power").value = "21";
+    if (D.validation) {
+      $("powerLabel").textContent = "验证功率";
+      $("scopeTitle").textContent = "19 MW 验证";
+      $("column1").textContent = "第 2 秒 Te";
+      $("column2").textContent = "全程 Te";
+      $("scopeHelp").textContent =
+        "只用 18、20、22 MW 训练。每次完整验证均从同一初态出发连续演化 80 秒，中途不重置。";
+      $("ruleHelp").textContent = "逐点微调 B 以综合误差选出。逐点损失与电子温度误差最低的候选作为独立对照。";
+      $("moreHelp").textContent =
+        "同一候选可能以训练参数和选模规则两种名称出现。首段的步长回退会影响全程结果。";
+    }
+    for (const [k, v] of Object.entries(schemes)) if (k in D.groups) option($("scheme"), v, k);
+    $("scheme").onchange = loadScheme;
+    for (const id of ["a", "b", "field", "power", "bias"])
+      $(id).onchange = () => {
+        render();
+        renderRows();
+      };
+    for (const id of ["which", "sort"]) $(id).onchange = renderRows;
+    $("swap").onclick = () => {
+      let a = $("a").value;
+      $("a").value = $("b").value;
+      $("b").value = a;
+      render();
+      renderRows();
+    };
+    $("zoom").onchange = () => {
+      $("time").min = +$("zoom").checked;
+      if (+$("time").value < +$("time").min) $("time").value = $("time").min;
+      render();
+    };
+    $("time").oninput = render;
+    $("prev").onclick = () => {
+      $("time").stepDown();
+      render();
+    };
+    $("next").onclick = () => {
+      $("time").stepUp();
+      render();
+    };
+    $("export").onclick = () => {
+      const rows = activeRows(),
+        columns = Object.keys(rows[0]),
+        data = [columns.join(","), ...rows.map((r) => columns.map((k) => r[k]).join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([data], { type: "text/csv;charset=utf-8" }));
+      a.download = "qlk711_" + (D.validation ? "validation" : $("scheme").value) + ".csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    window.addEventListener("resize", render);
+    loadScheme();
+  </script>
+</html>
