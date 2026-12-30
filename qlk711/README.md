@@ -188,8 +188,14 @@ sbatch --wait qlk711/run.slurm horizon test "$run" "$extra"
 
 首次运行会在训练功率上对连续轨迹损失做中心差分，保留求解器迭代、步长、梯度和优化器重启检查。训练结束时锁定第 0 次、入选和末次权重，另行执行测试。测试还会在原先的 0.125 秒和 0.0625 秒启动设置下交叉复算，不能回填正式选模。
 
-若已取得导出的原生模型，在原环境中执行下列命令复算 19、17、21、23 MW。源目录和输出目录应分开。
+在原环境中导出单独的原生模型和数值型 NPZ，再复算 19、17、21、23 MW。已取得导出包时，将 `weights` 设为包内包含 horizon.qlknn 的目录，略过导出命令即可。源目录和输出目录应分开。
 
 ```bash
-JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m qlk711.horizon native "$weights/horizon.qlknn" ../native-horizon
+export JAX_PLATFORMS=cpu JAX_ENABLE_X64=true
+weights="$(realpath ../runs)/whole-model"
+python -m qlk711.horizon_export "$run" "$extra" "$weights"
+python -m qlk711.horizon native "$weights/horizon.qlknn" ../native-horizon
+python -m qlk711.supplement "$run" "$review/index.html" --prior "$prior" --legacy-replays "$review/legacy" --horizon "$extra"
 ```
+
+最后一行会在离线页加入单独的“整轨迹复验”分组。主训练与短窗口实验仍按原先 19 MW 结果展示。若使用完整研究归档，还可在最后一行追加 `--review "$review"`，同时查看同启动步长的旧 10D 和八步探索对照。这一选项需要归档中的 `review/horizon`、`review/launch` 和 `review/legacy` 原始数组。

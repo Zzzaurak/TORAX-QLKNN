@@ -504,6 +504,7 @@
       startup: "启动段加密 · 前 2 秒用 0.5 秒",
       resolved: "细启动 · 前 2 秒用 0.125 秒",
       explore: "事后复验 · 0.125 秒启动",
+      horizon: "整轨迹复验 · 0.03125 秒启动",
       sharper: "复算 · 前 2 秒用 0.0625 秒",
       one: "全程 1 秒",
       half: "全程 0.5 秒",
@@ -517,6 +518,8 @@
       analytic: "功率线性对照",
       post: "事后复验 · 温度强化",
       continued: "事后复验 · 延长训练",
+      full: "事后复验 · 80 秒反向传播",
+      caps: "事后复验 · 起始步长",
       fit: "逐点训练候选",
       grid: "时间采样对照",
       selected: "主实验选中权重",
@@ -625,6 +628,8 @@
           "legacy",
           "startup",
           "resolved",
+          "full",
+          "caps",
           "continued",
           "post",
           "longfit",
@@ -654,13 +659,17 @@
         }
       }
       const exploratory = $("scheme").value === "explore";
+      const horizon = $("scheme").value === "horizon";
       const best =
+        (horizon && D.fullModel) ||
         (exploratory && D.focusModel) ||
         D.defaultModel ||
         { main: "selected.guarded", startup: "startup.guarded" }[$("scheme").value] ||
         "resolved.guarded";
       $("a").value = keys.includes(best) ? best : keys[0];
-      const candidates = exploratory ? ["resolved.guarded"] : ["legacy.previous", "warm.A"];
+      const candidates = horizon
+        ? ["full.u0", "legacy.previous", "analytic.power"]
+        : exploratory ? ["resolved.guarded"] : ["legacy.previous", "warm.A"];
       $("b").value = candidates.find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
       $("intro").textContent =
         "19 MW 锁定候选  /  17、21、23 MW 留出测试  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";
@@ -677,6 +686,14 @@
           "本组在原测试结果可见后追加，仅供探索。复用相同三个功率，前 2 秒以 0.125 秒启动。";
         $("stepNote").textContent +=
           " 追加训练在三个顺序上统一选更新次数。参数平均取入选的三份参数逐元素平均后重新推进。";
+      }
+      if (horizon) {
+        $("intro").textContent =
+          "事后探索 · 前 2 秒以 0.03125 秒启动。比较同一步长下的原两步权重与连续 80 秒反向传播。";
+        $("stepNote").textContent += " 仅按 19 MW 选更新次数，计分仍为 2 至 80 秒的 40 个时刻。";
+      } else if ($("scheme").value === "sharper" && keys.some(k => k.startsWith("full."))) {
+        $("intro").textContent =
+          "固定权重复算，前 2 秒以 0.0625 秒启动。八步探索和整轨迹权重来自已查看测试结果后的追加实验。";
       }
       if (D.validation) {
         $("intro").textContent = "仅限 19 MW 验证  /  参考解为 TORAX 与 QuaLiKiz 2.8.7 耦合模拟";

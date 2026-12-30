@@ -509,6 +509,15 @@ class ContinuedFit(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
 class FullTrajectory(unittest.TestCase):
+    def test_export_refuses_unsealed_run(self):
+        from qlk711.horizon_export import package
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, "lock"):
+                package(root / "unused", root / "incomplete", root / "destination")
+            self.assertFalse((root / "destination").exists())
+
     def test_local_blocks_preserve_full_gradient_and_quadrature(self):
         import jax
         import jax.numpy as jnp

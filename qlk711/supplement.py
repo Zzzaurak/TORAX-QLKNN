@@ -239,7 +239,132 @@ def exploration(root, data):
     data["focusModel"] = f"continued.{winner}.{SEED}"
 
 
-def assemble(root, prior=None, replay_dir=None):
+def full_training(root, data, horizon, review=None):
+    """Retain step-matched controls and label all full-training data as exploratory."""
+    folder = horizon / "fit"
+    result = horizon / "test"
+    lock = read(folder / "lock.json")
+    cfg = read(result / "setup.json")
+    proof = read(result / "done.json")
+    onset = {"0": 0.03125, "2": 2.0}
+    require(
+        cfg["lock"] == sha(folder / "lock.json")
+        and cfg["catalog"] == sha(root / "catalog.json")
+        and cfg["dt"]["horizon"] == onset
+        and proof["setup"] == sha(result / "setup.json")
+        and lock["design"] == sha(folder / "design.json")
+        and not proof["incomplete"],
+        "Wrong full-training experiment",
+    )
+    data["groups"]["horizon"] = {"records": [], "sets": {}, "failed": []}
+    chosen = str(lock["choice"])
+    data["fullModel"] = "full.u" + chosen
+    for key in sorted(lock["entries"], key=int):
+        record = lock["entries"][key]
+        uid = record["snapshot"]["sha256"]
+        require(uid == sha(folder / record["snapshot"]["file"]), "Wrong full-training weight")
+        title = "两步起点 · 未追加训练" if key == "0" else f"整轨迹 · 第 {key} 次更新"
+        if key == chosen:
+            title += " · 19 MW 入选"
+        tag = "full.u" + key
+        for scheme, target in (("horizon", "horizon"), ("resolved", "explore"), ("sharper", "sharper")):
+            if key == "0" and target != "horizon":
+                continue
+            cases = {}
+            for mw in TEST:
+                path = result / f"{scheme}_{key}_{mw}.npz"
+                marker = path.with_suffix(".json")
+                z = read(marker)
+                require(
+                    sha(marker) == proof["files"][marker.name]
+                    and z["complete"]
+                    and z["scheme"] == scheme
+                    and z["checkpoint"] == uid
+                    and z["setup"] == proof["setup"]
+                    and z["profiles"] == sha(path),
+                    "Unverified full-training prediction",
+                )
+                cases[mw] = Profiles.from_arrays(load_arrays(path))
+            scores = record["metrics"] if target == "horizon" else {}
+            mean_controls(
+                data,
+                target,
+                tag,
+                title,
+                cases,
+                uid,
+                update=int(key),
+                val_te=scores.get("te_keV"),
+                val_score=scores.get("score"),
+            )
+    if review:
+        add_integrator_controls(data, review)
+    mean_controls(
+        data,
+        "horizon",
+        "analytic.power",
+        "功率线性预测 · 不调用 TORAX",
+        linear_profiles(),
+        "power-control",
+    )
+
+
+def add_integrator_controls(data, review):
+    """Optional CPU replays, including a direct check of the first-step caps."""
+    dt = {"0": 0.03125, "2": 2.0}
+    legacy = read(review / "legacy/setup.json")
+    for key, uid in legacy["checkpoints"].items():
+        name = "legacy." + key
+        cases = {}
+        for mw in TEST:
+            p = review / "horizon" / f"{name}_horizon_{mw}.npz"
+            stamp = read(p.with_suffix(".json"))
+            ref = stamp["binding"]
+            require(
+                ref["weights"] == uid
+                and ref["dt"] == dt
+                and ref["power"] == mw
+                and stamp["sha256"] == sha(p),
+                "Unbound 10D integrator replay",
+            )
+            cases[mw] = Profiles.from_arrays(load_arrays(p))
+        mean_controls(data, "horizon", name, data["labels"][name], cases, uid)
+    for label, title in [("first", "顺序 1"), ("average", "三份参数平均")]:
+        src = review / "launch" / label
+        info = read(src / "settings.json")
+        proof = read(src / "done.json")
+        require(
+            sha(src / "settings.json") == proof["settings"] and not proof["failed"],
+            "Startup sweep settings changed",
+        )
+        for n, scheme in [(32, "sharper"), (64, "horizon")]:
+            cases = {}
+            for mw in TEST:
+                p = src / f"case_{mw}_{n}.npz"
+                meta = p.with_suffix(".json")
+                z = read(meta)
+                require(
+                    z["complete"]
+                    and z["hash"] == sha(p)
+                    and proof["files"][meta.name] == sha(meta)
+                    and z["n"] == n
+                    and z["mw"] == mw
+                    and z["settings"] == proof["settings"],
+                    "Changed startup cap check",
+                )
+                cases[mw] = Profiles.from_arrays(load_arrays(p))
+            mean_controls(
+                data,
+                scheme,
+                "caps." + label,
+                "八步探索 / " + title,
+                cases,
+                info["checkpoint"],
+                update=100,
+            )
+
+
+def assemble(root, prior=None, replay_dir=None, *, horizon=None, review=None):
     data = gather(root, SCHEMES, prior, replay_dir)
     data.update(
         firstScheme="resolved",
@@ -250,6 +375,8 @@ def assemble(root, prior=None, replay_dir=None):
     )
     original_controls(root, data)
     exploration(root, data)
+    if horizon is not None:
+        full_training(root, data, horizon, review)
     simple = linear_profiles()
     for scheme in ("main", "resolved", "explore"):
         mean_controls(
@@ -264,5 +391,10 @@ if __name__ == "__main__":
     cli.add_argument("dest", type=Path)
     cli.add_argument("--prior", type=Path)
     cli.add_argument("--legacy-replays", type=Path)
+    cli.add_argument("--horizon", type=Path, help="Separate 80 s fine-tuning run")
+    cli.add_argument("--review", type=Path, help="Supplementary CPU controls for the 80 s experiment")
     args = cli.parse_args()
-    render(args.dest, assemble(args.root, args.prior, args.legacy_replays))
+    render(
+        args.dest,
+        assemble(args.root, args.prior, args.legacy_replays, horizon=args.horizon, review=args.review),
+    )
