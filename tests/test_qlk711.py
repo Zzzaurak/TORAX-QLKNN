@@ -507,5 +507,74 @@ class ContinuedFit(unittest.TestCase):
         self.assertAlmostEqual(float(trace[0][-1]), float(np.arcsinh(one[0]["w"]) ** 2 / 2), places=6)
 
 
+@unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
+class FullTrajectory(unittest.TestCase):
+    def test_local_blocks_preserve_full_gradient_and_quadrature(self):
+        import jax
+        import jax.numpy as jnp
+
+        from qlk711.flux import Batch, loss_vector
+        from qlk711.horizon import blocks, full_local
+
+        class Toy:
+            def total(self, p, x):
+                return p * x
+
+        for n in (4, 7, 8):
+            x = np.arange(n * 3).reshape(n, 3) / 10
+            b = Batch(x, np.sin(x), np.maximum(0.2, x), np.linspace(0.5, 1.5, n))
+            q = blocks(b, 4)
+            net = Toy()
+            loss, grad = full_local(net)(jnp.array(0.7), q)
+            v, d = jax.value_and_grad(lambda p: loss_vector(net, p, b).mean())(jnp.array(0.7))
+            np.testing.assert_allclose([loss, grad], [v, d], rtol=1e-5, atol=1e-8)
+
+    def test_all_forty_states_contribute_to_gradient(self):
+        import jax
+        import jax.numpy as jnp
+
+        from qlk711.horizon import functions
+
+        class Toy:
+            scale = jnp.ones(3)
+            weight = jnp.array([0.2, 0.8])
+
+            def _free(self, p, mw, initial):
+                def advance(y, _):
+                    y = y + p * mw
+                    return y, y
+
+                _, out = jax.lax.scan(advance, initial, None, length=40)
+                return True, 80.0, out
+
+        grad, _ = functions(Toy())
+        x = jnp.zeros((2, 3))
+        (v, _), g = grad(0.5, 2.0, x, jnp.zeros((40, 2, 3)))
+        self.assertAlmostEqual(float(v), float(np.mean(np.arange(1, 41) ** 2)), places=3)
+        self.assertAlmostEqual(float(g), float(v) * 4, places=2)
+
+    def test_rule_keeps_validation_budget_and_can_retain_initial_weights(self):
+        from qlk711.horizon import CHECKS, N, rate, select
+
+        rows = [
+            {
+                "power": 19,
+                "update": n,
+                "complete": True,
+                "end_s": 80,
+                "score": 0.2 + n * 0.001,
+                "metrics": {"te_keV": 0.1 - n * 0.001},
+            }
+            for n in CHECKS
+        ]
+        self.assertEqual(select(rows), 0)
+        rows[2]["score"] = 0.198
+        self.assertEqual(select(rows), 10)
+        rows[2]["power"] = 17
+        with self.assertRaises(ValueError):
+            select(rows)
+        self.assertTrue(np.all(np.diff([rate(n) for n in range(1, N + 1)]) < 0))
+
+
 if __name__ == "__main__":
     unittest.main()
