@@ -668,7 +668,7 @@
         "resolved.guarded";
       $("a").value = keys.includes(best) ? best : keys[0];
       const candidates = horizon
-        ? ["full.u0", "legacy.previous", "analytic.power"]
+        ? ["full.u0", "full.u60", "legacy.previous", "analytic.power"]
         : exploratory ? ["resolved.guarded"] : ["legacy.previous", "warm.A"];
       $("b").value = candidates.find((k) => keys.includes(k) && k !== $("a").value) || keys[1] || keys[0];
       $("intro").textContent =

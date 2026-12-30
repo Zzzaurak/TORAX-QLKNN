@@ -2,7 +2,7 @@
 
 本分支在[原始发布版](https://github.com/2023011182/TORAX-QLKNN/tree/ba04a2b6b1c6a5b0f3039e97444ea4a6ec11e4ac)上复做[第一轮多步训练](../multistep/README.md)。本轮关注电子温度，同时保留离子温度、电子密度和原论文的综合误差。代码和实验约定在本目录，原论文、源码、权重和数据保持不变。
 
-[完整协议及追加实验](PROTOCOL.zh-CN.md) · [原始算例的物理设置](../coursework/qlk_reference/deliverables/19MW/README_zh.txt) · [选模与核验](catalog.py) · [评分](audit.py)
+[本次结果与适用范围](RESULTS.zh-CN.md) · [实验协议](PROTOCOL.zh-CN.md) · [原始算例的物理设置](../coursework/qlk_reference/deliverables/19MW/README_zh.txt) · [选模与核验](catalog.py) · [评分](audit.py)
 
 ## 数据与物理量
 
@@ -15,7 +15,15 @@
 
 ## 预测已有权重
 
-在仓库根目录运行。使用 [原分支环境说明](../multistep/README.md#无-sudo-安装) 安装 Linux、Python 3.13 和原始锁定依赖，使用 `python tools/setup_environment.py cpu` 即可进行 CPU 预测。避免关闭 Python 断言。下面假定已解压权重包，其中 `models/`、`manifest.json`、`point.py` 位于 `$weights`。
+若已拿到本轮推荐包，按下方环境说明进入仓库根目录，设置 `JAX_PLATFORMS=cpu` 与 `JAX_ENABLE_X64=true`。将 `weights` 指向解压后包含 `resolved.qlknn` 的目录。可直接运行以下命令。
+
+```bash
+python -m qlk711.predict "$weights/resolved.qlknn" ../prediction-711 --scheme resolved --powers 17 21 23
+```
+
+本轮正式权重使用 `resolved`，仅在头 2 秒把内部尝试步长设为 0.125 秒。复做上轮默认步长时，使用 `main.qlknn` 配合 `--scheme main`。两种权重的训练和选择均不同。只核对结果包内的汇总表，在解压后的结果目录运行 `python recheck.py` 即可，依赖 NumPy。
+
+完整权重包还支持按选择记录查找模型。在仓库根目录运行。使用 [原分支环境说明](../multistep/README.md#无-sudo-安装) 安装 Linux、Python 3.13 和原始锁定依赖，使用 `python tools/setup_environment.py cpu` 即可进行 CPU 预测。避免关闭 Python 断言。下面假定已解压权重包，其中 `models/`、`manifest.json`、`point.py` 位于 `$weights`。
 
 ```bash
 . ../activate.sh
@@ -198,4 +206,11 @@ python -m qlk711.horizon native "$weights/horizon.qlknn" ../native-horizon
 python -m qlk711.supplement "$run" "$review/index.html" --prior "$prior" --legacy-replays "$review/legacy" --horizon "$extra"
 ```
 
-最后一行会在离线页加入单独的“整轨迹复验”分组。主训练与短窗口实验仍按原先 19 MW 结果展示。若使用完整研究归档，还可在最后一行追加 `--review "$review"`，同时查看同启动步长的旧 10D 和八步探索对照。这一选项需要归档中的 `review/horizon`、`review/launch` 和 `review/legacy` 原始数组。
+若还需复算预定末次权重，另行执行以下命令。它会写到同一目录下的 `terminal.qlknn`、`terminal.npz` 和 `terminal.json`，保留原来的 19 MW 选择结果。默认导出的入选权重始终为 `horizon.qlknn`，`model.json` 与 `terminal.json` 分别记录其角色及是否入选。
+
+```bash
+python -m qlk711.horizon_export "$run" "$extra" "$weights" --terminal
+python -m qlk711.horizon native "$weights/terminal.qlknn" ../native-terminal
+```
+
+上面的 `qlk711.supplement` 命令会在离线页加入单独的“整轨迹复验”分组。主训练与短窗口实验仍按原先 19 MW 结果展示。若使用完整研究归档，还可在该命令追加 `--review "$review"`，同时查看同启动步长的旧 10D 和八步探索对照。这一选项需要归档中的 `review/horizon`、`review/launch` 和 `review/legacy` 原始数组。

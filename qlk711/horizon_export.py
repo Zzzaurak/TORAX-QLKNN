@@ -1,4 +1,4 @@
-"""Export exactly the 19 MW-selected full-trajectory checkpoint. Requires no test data."""
+"""Export the 19 MW choice or the prespecified terminal comparator without reading test data."""
 
 from __future__ import annotations
 
@@ -17,25 +17,31 @@ from multistep.protocol import TRAIN, require
 from .config import configuration
 from .export import NATIVE, portable
 from .flux import get_block
-from .horizon import DT, seal_choices
+from .horizon import DT, N, seal_choices
 from .network import Network, load
 from .point import predict
 from .stock import export_plain
 
 
-def package(root, home, dest):
+def checkpoint(choice, *, terminal=False):
+    """The comparator cannot replace the validation selection or its files."""
+    n = N if terminal else choice["choice"]
+    require(str(n) in choice["entries"], "Requested checkpoint did not finish validation")
+    return n, choice["entries"][str(n)], "terminal" if terminal else "horizon"
+
+
+def package(root, home, dest, *, terminal=False):
     source = home / "fit"
     require((source / "lock.json").exists(), "Finish and lock the training run first")
     before = sha(source / "lock.json")
     choice = seal_choices(root, source)
     require(sha(source / "lock.json") == before, "Original selection changed")
-    n = choice["choice"]
-    r = choice["entries"][str(n)]
+    n, r, stem = checkpoint(choice, terminal=terminal)
     configuration()
     net = Network()
     params = load(source, r["snapshot"])
-    model = dest / "horizon.qlknn"
-    file = dest / "horizon.npz"
+    model = dest / (stem + ".qlknn")
+    file = dest / (stem + ".npz")
     native = export_plain(source, r["snapshot"], model)
     save_arrays(file, **portable(net, params, r["snapshot"]))
     x = np.concatenate([get_block(root / "data", mw)[0].reshape(-1, 10)[::97] for mw in TRAIN])
@@ -53,6 +59,8 @@ def package(root, home, dest):
     shutil.copyfile(dist.locate_file(license_file), dest / "LICENSE-fusion_surrogates")
     info = {
         "exploratory": True,
+        "role": "terminal" if terminal else "validation",
+        "validation_selected": n == choice["choice"],
         "validation": r["metrics"],
         "dt": DT,
         "scheme": "horizon",
@@ -67,7 +75,7 @@ def package(root, home, dest):
         "max_modes_gap": float(abs(y - reconstructed).max()),
         "max_flux_gap": float(abs(flux - targets).max()),
     }
-    write(dest / "model.json", info)
+    write(dest / ("terminal.json" if terminal else "model.json"), info)
     print("HORIZON EXPORT", n, info["snapshot"], info["max_modes_gap"], info["max_flux_gap"])
 
 
@@ -76,6 +84,7 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path, help="Primary 7_11 run")
     cli.add_argument("home", type=Path, help="Independent full-trajectory run")
     cli.add_argument("dest", type=Path)
+    cli.add_argument("--terminal", action="store_true", help="Export update 60 to separate files")
     args = cli.parse_args()
     require(jax.config.x64_enabled and jax.default_backend() == "cpu", "Use CPU and float64 for export")
     root, home = args.root.resolve(), args.home.resolve()
@@ -84,4 +93,4 @@ if __name__ == "__main__":
         not dest.is_relative_to(root) and not dest.is_relative_to(home),
         "Keep the export outside the raw results",
     )
-    package(root, home, dest)
+    package(root, home, dest, terminal=args.terminal)

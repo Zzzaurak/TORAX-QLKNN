@@ -584,6 +584,17 @@ class FullTrajectory(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Wrong full-training"):
                 full_training(root, data, extra)
 
+    def test_terminal_comparator_does_not_replace_validation_choice(self):
+        from qlk711.horizon_export import checkpoint
+
+        lock = {"choice": 0, "entries": {"0": "origin", "60": "last"}}
+        self.assertEqual(checkpoint(lock, terminal=True), (60, "last", "terminal"))
+        self.assertEqual(checkpoint(lock), (0, "origin", "horizon"))
+        del lock["entries"]["60"]
+        with self.assertRaisesRegex(ValueError, "validation"):
+            checkpoint(lock, terminal=True)
+        self.assertEqual(checkpoint(lock), (0, "origin", "horizon"))
+
     def test_export_refuses_unsealed_run(self):
         from qlk711.horizon_export import package
 
