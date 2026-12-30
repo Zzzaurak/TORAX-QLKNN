@@ -509,6 +509,81 @@ class ContinuedFit(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("optax"), "requires training lock")
 class FullTrajectory(unittest.TestCase):
+    def test_evaluation_output_roundtrips_through_the_offline_viewer(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+
+        from multistep.files import sha, write
+        from qlk711 import horizon
+        from qlk711.supplement import full_training, linear_profiles
+
+        # Exercise the real forecast writer, including its setup and receipt fields.
+        cases = linear_profiles()
+        metrics = cases[17].score()[0]
+        steps = [
+            dict(
+                ok=True,
+                goal=t,
+                stop=t,
+                accepted=1,
+                dt=[2.0],
+                codes=[0],
+                inner=[1],
+                outer=[1],
+                sawtooth=[False],
+            )
+            for t in range(2, 81, 2)
+        ]
+
+        class Sim:
+            validation = 19
+            scale = cases[17].scales
+
+            def test_reference(self, mw):
+                return mw
+
+            def predict(self, params, mw):
+                p = cases.get(mw, cases[17])
+                meta = dict(power=mw, metrics=p.score()[0], steps=steps, complete=True, end_s=80)
+                return meta, p.prediction, p.reference
+
+        with tempfile.TemporaryDirectory() as temp:
+            root, extra = Path(temp) / "run", Path(temp) / "whole"
+            fit = extra / "fit"
+            write(root / "catalog.json", {"primary": True})
+            write(fit / "design.json", {"catalog": sha(root / "catalog.json")})
+            entries = {}
+            for n in ("0", "60"):
+                filename = f"params_{n}"
+                (fit / filename).write_bytes(n.encode())
+                snapshot = dict(file=filename, sha256=sha(fit / filename))
+                entries[n] = dict(snapshot=snapshot, metrics=metrics)
+            lock = dict(choice=0, design=sha(fit / "design.json"), entries=entries)
+            write(fit / "lock.json", lock)
+            with (
+                patch.object(horizon, "seal_choices", return_value=lock),
+                patch.object(horizon, "load", return_value=None),
+                patch.object(horizon, "session", return_value=contextlib.nullcontext((None, None, {}))),
+                patch.object(horizon, "Physics", return_value=Sim()),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                horizon.evaluate(root, extra, "cpu")
+            groups = {s: dict(records=[], sets={}) for s in ("resolved", "sharper", "explore")}
+            groups["resolved"]["records"].append(metrics)
+            data = dict(groups=groups, labels={})
+            full_training(root, data, extra)
+            self.assertEqual(data["fullModel"], "full.u0")
+            self.assertEqual(
+                [r["key"] for r in groups["horizon"]["records"]],
+                ["full.u0", "full.u60", "analytic.power"],
+            )
+            for key in ("sharper", "explore"):
+                self.assertEqual([r["key"] for r in groups[key]["records"]], ["full.u60"])
+            write(root / "catalog.json", {"primary": False})
+            with self.assertRaisesRegex(ValueError, "Wrong full-training"):
+                full_training(root, data, extra)
+
     def test_export_refuses_unsealed_run(self):
         from qlk711.horizon_export import package
 

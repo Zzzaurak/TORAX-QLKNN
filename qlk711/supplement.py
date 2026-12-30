@@ -246,12 +246,17 @@ def full_training(root, data, horizon, review=None):
     lock = read(folder / "lock.json")
     cfg = read(result / "setup.json")
     proof = read(result / "done.json")
-    onset = {"0": 0.03125, "2": 2.0}
+    forecast = {
+        "horizon": {"0": 0.03125, "2": 2.0},
+        "resolved": SCHEMES["resolved"][0],
+        "sharper": SCHEMES["sharper"][0],
+    }
     require(
         cfg["lock"] == sha(folder / "lock.json")
-        and cfg["catalog"] == sha(root / "catalog.json")
-        and cfg["dt"]["horizon"] == onset
+        and cfg["baseline"] == sha(root / "catalog.json")
+        and cfg["dt"] == forecast
         and proof["setup"] == sha(result / "setup.json")
+        and proof["by_power"] == sha(result / "by_power.csv")
         and lock["design"] == sha(folder / "design.json")
         and not proof["incomplete"],
         "Wrong full-training experiment",
@@ -278,6 +283,8 @@ def full_training(root, data, horizon, review=None):
                 require(
                     sha(marker) == proof["files"][marker.name]
                     and z["complete"]
+                    and z["end_s"] == 80
+                    and z["power"] == mw
                     and z["scheme"] == scheme
                     and z["checkpoint"] == uid
                     and z["setup"] == proof["setup"]
