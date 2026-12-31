@@ -515,6 +515,47 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             select([*rows[:-1], dict(rows[-1], power=21)])
 
+    def test_local_particle_head_is_zero_off_support_and_preserves_heat(self):
+        from four.local_head import adjust, correction
+
+        p = dict(
+            centers=np.zeros((2, 10)),
+            ratio=np.array([[0.2], [0.1]]),
+            scales=np.ones(10),
+            sigma=0.1,
+            gain=0.5,
+        )
+        x = np.stack([np.zeros(10), np.full(10, 100.0)])
+        d = correction(x, p)
+        self.assertEqual(d.shape, (2, 1))
+        self.assertAlmostEqual(d[0, 0], 0.15 / 2.1)
+        self.assertEqual(d[1, 0], 0.0)
+        modes = dict(
+            qi_itg=np.array([[2.0], [1.0]]),
+            qe_tem=np.array([[1.0], [0.3]]),
+            pfe_itg=np.zeros((2, 1)),
+            pfe_tem=np.zeros((2, 1)),
+            qe_itg=np.ones((2, 1)),
+        )
+        z = adjust(modes, d)
+        for k in ("qi_itg", "qe_tem", "qe_itg"):
+            np.testing.assert_array_equal(z[k], modes[k])
+        np.testing.assert_allclose(z["pfe_itg"] + z["pfe_tem"], [[3 * 0.15 / 2.1], [0.0]])
+        np.testing.assert_array_equal(correction(x, dict(p, gain=0.0)), np.zeros((2, 1)))
+
+    def test_physical_relative_error_depends_on_comparison_state(self):
+        from four.local_refine import discrepancy
+
+        v = np.array([[2.0, 1.0], [2.0, 1.0]])
+        x = np.ones((2, 2, 3))
+        y = x.copy()
+        y[0, 1, 2] += np.sqrt(3.0)
+        actual = discrepancy(y, x, v)
+        np.testing.assert_allclose(actual, [[0.0, 0.0, 1.0], [0.0, 0.0, 0.0]])
+        self.assertLess(discrepancy(x, y, v)[0, 2], 1.0)
+        with self.assertRaises(ValueError):
+            discrepancy(y, x[:1], v)
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()

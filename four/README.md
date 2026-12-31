@@ -254,6 +254,19 @@ sbatch --wait --cpus-per-task=2 four/job.slurm mpi python -m four.local_refine \
 
 `--start` 必须对应第一个超限区间的左端点。输出保留逐次谱、区间剖面和 `assessment.json`。
 
+## 固定时间样本数的局部粒子支路
+
+[局部修正](LOCAL_HEAD.zh-CN.md)使用 306 条训练观测作为固定样本库。在临时的可训练 TORAX 环境中启用。验证和测试分开，运行后保留各自的求解记录。`head_free` 包含全部十个场景，会单独核对启动状态和约束。
+
+```bash
+run_torax_cpu python -m four.local_head "$p" "$f/local_head" validation
+run_torax_cpu python -m four.local_head "$p" "$f/local_head" test
+run_torax_cpu python -m four.local_head "$p" "$f/local_head" transfer \
+    --reference "$ref" --folder "$f/head_free"
+```
+
+`kr0` 为零修正对照。传入 `four.regime_score` 可检验不同物理场景。使用该支路必须同时提供固定的上轮参数与样本库，不应将已知参考重启或 Fortran 替换试验的数值视为支路的预测结果。
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。
