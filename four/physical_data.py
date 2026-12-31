@@ -193,7 +193,9 @@ def reduce(source, dest):
             np.testing.assert_array_equal(prev[k], v)
     table(fp.with_suffix(".csv"), rows)
     from .continue_ref import transition
+    from .resume_pool import verify as verify_allocations
 
+    extra = verify_allocations(source, d)
     report = dict(
         transition=transition(source),
         name=name,
@@ -204,6 +206,8 @@ def reduce(source, dest):
         driver=cfg["driver"],
         revision=cfg["modules"],
         cpu=cfg["cpu"],
+        ranks_at_end=extra[-1]["ranks"] if extra else cfg["cpu"],
+        allocations=extra,
         anchor_pairs=restarts,
         states=len(grid),
         accepted=len(grid) - 1,

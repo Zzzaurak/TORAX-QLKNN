@@ -914,5 +914,39 @@ class SharedCompute(unittest.TestCase):
                 batch(names, root, "proof", 0)
 
 
+class RankLedger(unittest.TestCase):
+    def test_input_guard_and_portable_diagnostic(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from four.resume_pool import replay_check
+        from multistep.files import save_arrays
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spectra = root / "spectra"
+            spectra.mkdir()
+            data = {f"key_{i}": np.ones(26) for i in range(19)}
+            data.update(
+                rho=np.arange(26) * 0.04,
+                mode=1,
+                elapsed=1.0,
+                efi_GB=np.ones((26, 2)),
+                efe_GB=np.ones(26),
+                pfe_GB=np.ones(26),
+            )
+            save_arrays(spectra / "call00004.npz", **data)
+            data["efe_GB"][8] += 1.0e-3
+            save_arrays(spectra / "call00006.npz", **data)
+            result = json.loads(json.dumps(replay_check(root, 4, 6)))
+            self.assertEqual((result["face"], result["exact"]), (8, 50))
+            self.assertTrue(result["flagged"])
+            data["key_1"][7] += 1.0e-4
+            save_arrays(spectra / "call00006.npz", **data)
+            with self.assertRaises(AssertionError):
+                replay_check(root, 4, 6)
+
+
 if __name__ == "__main__":
     unittest.main()
