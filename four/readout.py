@@ -203,9 +203,10 @@ def retained(dest):
     return info["models"], sha(stamp)
 
 
-def validate(dest):
+def validate(dest, old):
     from qlk711.network import load
     from qlk711.physics import Physics, session
+    from qlk711.schemes import SCHEMES
 
     from .evaluate import predict as solve
     from .evidence import rows
@@ -213,13 +214,27 @@ def validate(dest):
     models, sig = retained(dest)
     folder = output(dest / "validation")
     with session(folder, "cpu") as (o, net, env):
-        sim = Physics(o, net)
-        seal(folder / "setup.json", dict(fit=sig, env=env))
+        prior, snap = archived(old)["original"]
+        control = prior / "val_120.npz"
+        require(
+            read(control.with_suffix(".json"))["profiles"] == sha(control),
+            "Control validation mismatch",
+        )
+        sim = Physics(o, net, SCHEMES["resolved"][0])
+        seal(
+            folder / "setup.json",
+            dict(fit=sig, env=env, plan=SCHEMES["resolved"], control=sha(control)),
+        )
         checks = []
         for r in rows(dest / "train.csv"):
             key = r["name"]
             p = load(dest, models[key])
-            rec, _ = solve(sim, p, sim.validation, folder / key, sha(folder / "setup.json"))
+            rec, pr = solve(sim, p, sim.validation, folder / key, sha(folder / "setup.json"))
+            if key == INITIAL:
+                require(pr is not None and models[key]["sha256"] == snap["sha256"], "Wrong baseline")
+                np.testing.assert_allclose(
+                    pr.prediction, load_arrays(control)["prediction"], rtol=1e-7, atol=1e-8
+                )
             checks.append(dict(name=key, rule=r["rule"], **rec))
             print("LINEAR", key, rec.get("score"), rec.get("te_keV"), rec.get("ne_1e19_m3"), flush=True)
         chosen = select(checks)
@@ -335,6 +350,6 @@ if __name__ == "__main__":
         if args.stage == "fit":
             build(args.old, args.params, root)
         elif args.stage == "validation":
-            validate(root)
+            validate(root, args.old)
         else:
             test(root)
