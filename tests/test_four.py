@@ -15,6 +15,37 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class NativeReplay(unittest.TestCase):
+    def test_binding_preserves_model_and_controller_order(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from four.replay import settings as replay_settings
+
+        with TemporaryDirectory() as tmp:
+            model = Path(tmp) / "sample.qlknn"
+            model.write_bytes(b"first")
+            config = replay_settings(model, [23, 17], ["resolved", "short"])
+            self.assertEqual(config["powers"], [23, 17])
+            self.assertEqual(config["rules"], ["resolved", "short"])
+            self.assertEqual(config["controllers"]["short"]["start"], 1 / 32)
+            self.assertEqual(config["controllers"]["resolved"]["start"], 1 / 8)
+            self.assertEqual(config["controllers"]["short"]["cap"], 2)
+            model.write_bytes(b"second")
+            newer = replay_settings(model, [23, 17], ["resolved", "short"])
+            self.assertNotEqual(config["model"], newer["model"])
+            for powers, rules in (
+                ([], ["short"]),
+                ([17], []),
+                ([24], ["short"]),
+                ([17, 17], ["short"]),
+                ([17], ["short", "short"]),
+                ([19], ["missing"]),
+            ):
+                with self.subTest(powers=powers, rules=rules), self.assertRaises(ValueError):
+                    replay_settings(model, powers, rules)
+
+
 class Sampling(unittest.TestCase):
     def test_device_replica_requires_equal_protocol_and_every_checkpoint(self):
         from four.cpu_order import check_replica

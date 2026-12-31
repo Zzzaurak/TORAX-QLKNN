@@ -73,6 +73,18 @@ export_plain(*archived(Path(sys.argv[1]))["warm"], Path(sys.argv[2])/"paired-war
 PY
 ```
 
+## 单独复算原生模型
+
+在独立进程使用可信的 `.qlknn` 文件和原版 TORAX，可直接指定所需的功率和积分规则。命令从匹配的初态自由推进，读取后续参考值仅用于计分。此入口不会重新训练、选模或搜索步长。输出目录需要放在仓库之外。
+
+```bash
+export JAX_PLATFORMS=cpu JAX_ENABLE_X64=true
+python -m four.replay "$weights/primary.qlknn" ../primary-check \
+  --powers 19 17 21 23 --rules resolved short
+```
+
+将 `weights` 设为解压后的权重目录。`resolved` 和 `short` 分别将前 2 秒的步长上限设为 1/8 和 1/32 秒，此后上限均为 2 秒，保留回退。可在同一命令添加 `speed4` 和 `double3`。先查看 `cost.csv`，逐步剖面在同名功率与规则的 NPZ 文件中。数组 `internal_state[targets]` 为含初态的 41 帧，列依次为 Ti、Te、ne。每次本地复算沿用相同的参数和目录即可断点继续。更换权重、规则或功率时另建目录。
+
 ## 物理求解
 
 `four/mpi.sh` 适用于已具备运行时依赖和 GNU Fortran 的 Ubuntu 24.04 amd64 节点。它校验 Ubuntu 的四个 Open MPI 包并解到新前缀，使用仓库源码重新编译系统所需的两个程序。编译探针和全量模拟在分配到的节点执行，不要求 root 权限。若机器已有兼容的 MPI 环境，可直接用仓库中的 `tools/build_qualikiz.py` 和 `tools/check_qualikiz.py`。重新生成的二进制文件限在兼容的 CPU 上使用。
