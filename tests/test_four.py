@@ -16,6 +16,23 @@ from multistep.protocol import TIMES
 
 
 class Sampling(unittest.TestCase):
+    def test_device_replica_requires_equal_protocol_and_every_checkpoint(self):
+        from four.cpu_order import check_replica
+
+        a = dict(rate=1.0e-6, env=dict(backend="gpu", device="gpu", x64=True))
+        b = dict(rate=1.0e-6, env=dict(backend="cpu", device="cpu", x64=True))
+        steps = [dict(update=n, params=1e-13, relative=1e-9) for n in range(0, 121, 20)]
+        r = dict(environments=[a["env"], b["env"]], coverage=99, comparisons=steps)
+        check_replica(a, b, r)
+        with self.assertRaises(ValueError):
+            check_replica(a, dict(b, rate=1e-5), r)
+        with self.assertRaises(ValueError):
+            check_replica(a, b, dict(r, comparisons=steps[:-1]))
+        with self.assertRaises(ValueError):
+            check_replica(a, dict(b, env=dict(b["env"], x64=False)), r)
+        with self.assertRaises(ValueError):
+            check_replica(a, b, dict(r, comparisons=[dict(s, params=1e-6) for s in steps]))
+
     def test_support_and_coverage(self):
         self.assertEqual(len(WINDOWS), 117)
         for seed in SEEDS:

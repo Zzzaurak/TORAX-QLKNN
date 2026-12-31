@@ -454,3 +454,27 @@ python -m four.particle_gain "$f" --report
 ```
 
 `parts.csv` 给出截至 74、78 和 80 秒的剖面 RMSE。各时段的平方误差净下降除以原模型全程平方误差，四个区间依次为 2 至 68、70 至 74、76 至 78、80 秒。负值为该段误差增加。增益曲线写入 `particle_gain/effects.csv`，仍按功率先开方再平均。
+
+## 共享 GPU 忙碌时的单独复算
+
+主实验是一套固定的采样、优化和验证方案。默认计算环境随训练设计一起记录。可将首组等权训练在 CPU 的独立目录重新完整运行，核对全部七个参数快照和 19 MW 全部状态。以下流程用相同的 117 个训练窗先验。两次训练分别初始化参数和优化器。
+
+```bash
+mkdir -p "$f/device-check"
+cp -a "$f/pilot" "$f/device-check/"
+run_torax_cpu python -m four.train "$p" "$f/device-check" --backend cpu \
+    --seed 20261210 --strategy mean --sampler A
+python -m four.cpu_order "$p" "$f" compare
+```
+
+若首四个顺序已在 GPU 完成，最后一个还未启动，且共享卡持续在用，可将第 5 个顺序的 42 种配置全部改用 CPU。此路径要求双精度和依赖版本相同。已知复算差异后设定的工程检查范围为参数绝对差低于 10⁻¹⁰，状态逐点相对差低于 10⁻⁶。首组复算本身不能保证其他配置也逐项一致。
+
+```bash
+for method in mean pcgrad gradnorm uncertainty shared heads sparse
+do
+  run_torax_cpu python -m four.cpu_order "$p" "$f" "$method"
+done
+run_torax_cpu python -m four.freeze "$f" --check-state
+```
+
+选择这条路径时，不再对最后一个顺序使用普通的单卡训练入口。每个 CPU 作业只处理一个策略，有独立工作目录与互斥锁。各组保留共同的实验设计标识和实际执行环境。`train/final_order_cpu.json` 记录覆盖默认设备的顺序、原训练程序、复算凭据和 CPU 环境，`selection/lock.json` 的 `final_order_cpu` 字段绑定该顺序全部执行记录。未启用此选项时该字段为空。若使用两类硬件，应额外对照前四个顺序的结果。

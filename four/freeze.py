@@ -15,6 +15,7 @@ from multistep.protocol import CANDIDATES, TIMES, VAL, require
 from multistep.selection import validate_steps
 
 from .audit import design, history, warm
+from .cpu_order import execution
 from .design import BUDGET, INITIAL, SAMPLERS, SEEDS, STRATEGIES, Arm, mask
 from .metrics import detail, original, pooled
 
@@ -183,6 +184,7 @@ def choose(grid):
 
 def run(base, dest, check_state):
     src = base / "train"
+    device_record = execution(base)
     pilot, digest, schedules = design(base)
     warm(base / "pilot", dest)
     init = src / Arm("A", "mean", SEEDS[0]).label / "params_000.npz"
@@ -211,6 +213,7 @@ def run(base, dest, check_state):
         dest / "lock.json",
         dict(
             design=digest,
+            final_order_cpu=device_record,
             code=sha(Path(__file__)),
             runs=proof,
             audit={k: sha(ROOT / "four" / (k + ".py")) for k in ("audit", "metrics")},
@@ -233,6 +236,7 @@ def read_lock(base):
         lock["power"] == VAL
         and lock["design"] == sha(base / "train/design.json")
         and lock["code"] == sha(Path(__file__))
+        and lock["final_order_cpu"] == execution(base)
         and len(lock["runs"]) == len(SAMPLERS) * len(STRATEGIES) * len(SEEDS)
         and all(sha(dest / (k + ".csv")) == v for k, v in lock["files"].items())
         and all(sha(ROOT / "four" / (k + ".py")) == v for k, v in lock["audit"].items()),
