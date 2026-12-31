@@ -40,7 +40,9 @@ def run(args):
         for case in args.cases:
             cfg = read(args.reference / (case + "-2") / "transition.json")
             stop = cfg["since"]
-            for level in args.levels:
+            # Level 4 is a neural-only sensitivity check. The two actual Fortran
+            # levels must agree on the change in stabilization used for all grids.
+            for level in (1, 2):
                 q = read(args.reference / f"{case}-{level}" / "transition.json")
                 require(
                     q["since"] == stop and q["after"] == cfg["after"], "Differing integration regimes"

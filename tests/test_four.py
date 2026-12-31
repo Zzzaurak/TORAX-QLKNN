@@ -384,6 +384,63 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             select([dict(item, power=21)])
 
+    def test_restart_cross_term_can_cancel_local_error(self):
+        from four.restarts import decompose
+        from multistep.metrics import UNITS
+
+        w = np.ones(25) / 25
+        target = np.tile(5 * UNITS, (25, 1))
+        free = target + np.array([2.0, -1.0, 0.5]) * UNITS
+        reset = target + np.array([1.0, -2.0, 1.0]) * UNITS
+        result = decompose(free, reset, target, w, np.arange(25) / 25 + 0.02)
+        for key in ("ti", "te", "ne"):
+            self.assertAlmostEqual(
+                result[key + "_free"] ** 2,
+                result[key + "_reset"] ** 2 + result[key + "_previous"] ** 2 + result[key + "_cross"],
+            )
+        self.assertAlmostEqual(result["ne_cross"], -1.0)
+        self.assertAlmostEqual(result["te_reset_bias"], -2.0)
+        self.assertAlmostEqual(result["ne_free_r066"], 0.5)
+        with self.assertRaises(ValueError):
+            decompose(free, reset, target, np.r_[-0.1, 0.18, w[2:]], np.arange(25) / 25 + 0.02)
+
+    def test_quad_neural_refinement(self):
+        from four.mesh_review import grid
+        from four.regime_score import pair_quality
+        from four.regimes import time_grid
+
+        def make(level, bias):
+            time = time_grid(level)
+            a = np.ones((len(time), 25, 3))
+            a[1:, :, 1] += bias
+            z = dict(internal_t=time, targets=np.searchsorted(time, TIMES), internal_state=a)
+            return grid(z, level, np.ones(25), (np.arange(25) + 0.5) / 25)
+
+        stats, blocks = pair_quality("neural", make(2, 0.005), make(4, 0.0))
+        self.assertAlmostEqual(stats["peak_te"], 0.005)
+        self.assertTrue(stats["pass_all"])
+        self.assertEqual(len(blocks), 40)
+        self.assertEqual(stats["fine"], 7964)
+
+    def test_heat_particle_exchange_is_channelwise(self):
+        from four.channel_results import attribution
+        from four.channels import exchange
+
+        network = np.zeros((17, 3))
+        flux = np.arange(1.0, 52.0).reshape(17, 3)
+        for key in ("NN", "FN", "NF", "FF"):
+            combined = exchange(key, network, flux)
+            np.testing.assert_array_equal(combined[:, :2], (flux if key[0] == "F" else network)[:, :2])
+            np.testing.assert_array_equal(combined[:, 2], (flux if key[1] == "F" else network)[:, 2])
+        with self.assertRaises(ValueError):
+            exchange("FG", network, flux)
+        effects = attribution(dict(NN=0.5, NF=0.1, FN=0.4, FF=0.05))
+        self.assertAlmostEqual(effects["particle"], 0.375)
+        self.assertAlmostEqual(effects["heat"], 0.075)
+        self.assertAlmostEqual(effects["total"], 0.45)
+        self.assertAlmostEqual(effects["interaction"], 0.05)
+        self.assertEqual(effects["heat_given_N"] + effects["particle_given_F"], effects["total"])
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()

@@ -144,7 +144,8 @@ ref="$f/revised"
 ```bash
 run_torax_cpu python -m four.boundary forecast "$ref" "$f/boundary_prior" --old "$p"
 run_torax_cpu python -m four.boundary matched "$ref" "$f/boundary_grid" --old "$p" --keys original
-run_torax_cpu python -m four.matched_change "$p" "$ref" "$f/revised_grid"
+run_torax_cpu python -m four.matched_change "$p" "$ref" "$f/revised_grid" --levels 1 2 4
+run_torax_cpu python -m four.mesh_review "$ref" "$f/checks" "$f/matched" "$f/boundary_grid" "$f/revised_grid"
 run_torax_cpu python -m four.forecast "$ref" "$f/locked" --new "$f"
 run_torax_cpu python -m four.boundary forecast "$ref" "$f/locked_bc" --new "$f"
 catalog="$f/transfer_test/catalog.json"
@@ -175,6 +176,36 @@ run_torax_cpu python -m four.weights "$p" "$f" "$f/weights"
 ```bash
 run_torax_cpu python -m four.flux_test "$p" "$f" "$ref" "$f/flux_test"
 ```
+
+## 末段重启和通道替换
+
+[条件重启](RESTARTS.zh-CN.md)将参考状态输入与实际部署时的自由推进分开。[逐通道替换](CHANNELS.zh-CN.md)在每个正在演化的状态上调用对应闭合。以下 `old_package` 为上一轮保存的 `recommended` 目录。重新运行请新建目录，完成记录会核对代码和参数摘要。
+
+```bash
+run_torax_cpu python -m four.restarts "$p" "$f/tail_baseline"
+run_torax_cpu python -m four.restarts "$p" "$f/tail_new" --new "$f"
+for mw in 19 17 21 23
+do
+  sbatch --wait --cpus-per-task=17 four/job.slurm mpi python -m four.channels "$p" "$old_package/resolved.npz" \
+      "$build" "$f/exchange" --power "$mw" --cores 17
+done
+run_torax_cpu python -m four.channel_results "$f/exchange" "$p" \
+    "$old_package/resolved.npz" "$f/channels"
+```
+
+## 上一轮的补充对照
+
+`eight` 是上次追加的强化八步在第 100 次更新的第一个顺序。`average` 是这一组在同一个更新次数对三个顺序进行参数平均的单一模型。`full` 是从两步正式权重继续做 60 次全轨迹更新的末次模型，验证未入选。三者都作为历史对照单列，不参与本轮选模。`experimental-8step.qlknn` 对应 `eight`，`terminal.qlknn` 对应 `full`。另用 `qlk711.stock.export_plain` 和 `average_val.json` 指向的快照导出 `average.qlknn`。对这三个文件分别复用上述 `four.steps` 与 `four.efficiency` 流程，每份使用自己的新目录。新工况用原始快照进行复核，`old_horizon` 指上次全轨迹实验的工作目录。
+
+```bash
+run_torax_cpu python -m four.strong "$p" "$old_horizon/fit" "$f/history_controls"
+run_torax_cpu python -m four.fast "$ref" "$f/history_free" \
+    --catalog "$f/history_controls/catalog.json" --rules resolved sharper short --backend cpu
+run_torax_cpu python -m four.fast "$ref" "$f/history_bc" \
+    --catalog "$f/history_controls/catalog.json" --rules resolved sharper short --backend cpu --boundary
+```
+
+将 `history_free`、`history_bc` 同时传给 `four.regime_score` 即可一起计分。
 
 ## 如何理解样本数
 
