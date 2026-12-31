@@ -556,6 +556,36 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             discrepancy(y, x[:1], v)
 
+    def test_transfer_compares_only_orders_of_one_case(self):
+        from four.grouped_transfer import classify, grouped
+
+        self.assertEqual(classify("prend00"), ("prend00", 0))
+        self.assertEqual(classify("krspan11"), ("krspan11", 0))
+        self.assertEqual(classify("MixMix3"), ("MixMix", 3))
+        items = []
+        for case in ("wave", "current"):
+            for k, shift in (("OldOld", 0.0), ("MixMix", 0.2)):
+                for i in range(5):
+                    items.append(
+                        dict(
+                            case=case,
+                            grid="1",
+                            method="short",
+                            reliable=str(case == "wave"),
+                            model=k + str(i),
+                            errors=str(1.0 + i - shift),
+                        )
+                    )
+        groups, pairs = grouped(items, ("errors",))
+        self.assertEqual(len(pairs), 2)
+        self.assertEqual(len(groups), 4)
+        self.assertEqual(pairs[0]["wins"], 5)
+        self.assertAlmostEqual(pairs[0]["difference"], -0.2)
+        self.assertEqual(set(g["partition"] for g in groups), {"added", "held"})
+        self.assertFalse(pairs[1]["reliable"])
+        with self.assertRaises(ValueError):
+            grouped(items[:-1], ("errors",))
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()
