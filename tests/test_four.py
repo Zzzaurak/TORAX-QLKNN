@@ -681,6 +681,49 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             split(before[:, :, :39], after[:, :, :39])
 
+    def test_particle_gain_curve_holds_out_all_validation_values(self):
+        from four.particle_gain import METHODS, ORDERS, POWERS, scale, summary
+
+        head = dict(gain=np.float64(1.0), sigma=np.float64(0.04), ratio=np.ones((306, 1)))
+        self.assertEqual(scale(head, 2)["gain"], 0.5)
+        self.assertEqual(head["gain"], 1.0)
+        np.testing.assert_array_equal(scale(head, 3)["ratio"], head["ratio"])
+        with self.assertRaises(ValueError):
+            scale(head, 4)
+        fields = (
+            "ti_keV",
+            "te_keV",
+            "ne_1e19_m3",
+            "score",
+            "ne_to_68",
+            "ne_to_74",
+            "ne_to_78",
+            "ne_76_80",
+            "ne_80",
+        )
+        rows = []
+        for m in METHODS:
+            for i in ORDERS:
+                for power in POWERS:
+                    for q in range(5):
+                        v = 10 + q if power == 19 else 10 - q
+                        rows.append(
+                            dict(
+                                method=m,
+                                order=i,
+                                power=power,
+                                q=q,
+                                complete=True,
+                                **dict.fromkeys(fields, v),
+                            )
+                        )
+        data = summary(rows)
+        self.assertEqual(len(data), 450)
+        self.assertTrue(all(v["wins"] == 5 for v in data if v["subset"] == "test" and v["gain"] > 0))
+        self.assertTrue(all(v["wins"] == 0 for v in data if v["subset"] == "val"))
+        with self.assertRaises(ValueError):
+            summary(rows[:-1])
+
     def test_flux_audit_distinguishes_weak_channel_from_exact_replay(self):
         from four.revisit import compare
 

@@ -442,3 +442,15 @@ do
   python "$f/history_kit/$name/particle_runtime.py"
 done
 ```
+
+### 单独检查最后一个时刻的影响
+
+事后检查的缘由和设计见[局部支路复验](LOCAL_REPLICATION.zh-CN.md)。以下第一条在五个顺序的局部复验完成后，按时段分解平方误差。第二条可以按顺序分批，读取相应的 `head_check` 数据和冻结参数。第三条要求主实验和所有配对均已完成。
+
+```bash
+python -m four.head_timing "$f" "$f/particle_timing"
+python -m four.particle_gain "$f" --order 0 1 2 3 4
+python -m four.particle_gain "$f" --report
+```
+
+`parts.csv` 给出截至 74、78 和 80 秒的剖面 RMSE。各时段的平方误差净下降除以原模型全程平方误差，四个区间依次为 2 至 68、70 至 74、76 至 78、80 秒。负值为该段误差增加。增益曲线写入 `particle_gain/effects.csv`，仍按功率先开方再平均。
