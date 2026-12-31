@@ -586,6 +586,22 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             grouped(items[:-1], ("errors",))
 
+    def test_reversal_keeps_each_face_and_training_case_separate(self):
+        from four.recheck_head import encode
+
+        xx = np.arange(3060.0).reshape(3, 6, 17, 10)
+        y = np.arange(306.0).reshape(3, 6, 17)
+        modes = {k: np.zeros((306, 1)) for k in ("qi_itg", "qe_tem", "pfe_itg", "pfe_tem")}
+        modes["qi_itg"][:] = 1.0
+        scales = np.ones(10)
+        ref = encode(xx, y, modes, scales)
+        check = encode(xx, y, modes, scales, reverse=True)
+        np.testing.assert_array_equal(ref["ratio"].reshape(3, 6, 17), y / 2.0)
+        np.testing.assert_array_equal(check["ratio"].reshape(3, 6, 17), y[:, ::-1, :] / 2.0)
+        np.testing.assert_array_equal(check["centers"], ref["centers"])
+        with self.assertRaises(ValueError):
+            encode(xx[:2], y, modes, scales)
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()

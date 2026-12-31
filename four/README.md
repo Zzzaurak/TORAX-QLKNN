@@ -275,6 +275,18 @@ run_torax_cpu python -m four.grouped_transfer "$f/regimes" "$f/flux_test" "$f/pa
 
 在每个工况、每一级网格、每个步长策略中，分别保留绝对剖面误差、相对对照的响应误差与相同状态上的局部通量误差。固定五个顺序后逐一作差，`difference` 为候选减基线。对照用的原模型和单个补充模型只作单列。不能用同一模型在不同求解步长或不同网格上的复算增加独立样本数。
 
+## 固定支路的配对复验
+
+[复验范围与冻结时间](LOCAL_REPLICATION.zh-CN.md)给出提前固定的带宽和增益。要求先完成局部支路的样本库、相应顺序的 A 和 D 训练，并已取得 `four.strong` 的历史快照清单。零修正对照另用 1/8 秒启动和 1/32 秒启动的未改动模型预测核对，即 `$f/steps` 中的同名记录。每个顺序的两项计算可以独立运行。
+
+```bash
+for fold in 0 1 2 3 4 history
+do
+  run_torax_cpu python -m four.recheck_head "$p" "$f" "$fold" prior
+  run_torax_cpu python -m four.recheck_head "$p" "$f" "$fold" external --reference "$ref"
+done
+```
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。
