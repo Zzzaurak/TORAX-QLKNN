@@ -753,5 +753,88 @@ class VerifiedIntervals(unittest.TestCase):
             np.testing.assert_allclose(deriv, dy, atol=tol, rtol=tol)
 
 
+class ElectronCorrection(unittest.TestCase):
+    def test_heat_targets(self):
+        from four.heat_fit import distance, indices, logratio
+
+        q = np.array([-3.0, 0.0, 9.0, 100.0])
+        f = np.array([0.0, 3.0, 9.0, 1.0])
+        np.testing.assert_allclose(logratio(q, f), np.log([1.0, 0.5, 1.0, 2.0]))
+        p = np.arange(20, dtype=float).reshape(2, 10) / 10
+        rho = np.linspace(1, 3, 10)
+        np.testing.assert_allclose(
+            distance(p, p, rho), (((p[:, None] - p) / rho) ** 2).sum(axis=-1), atol=1e-12
+        )
+        t = np.array([0.0, 0.02, 0.1, 0.2, 0.5, 2.0, 6.0, 20.0, 57.0, 80.0])
+        np.testing.assert_array_equal(indices(t, None, np.arange(len(t))), [1, 3, 4, 6, 7, 9])
+
+    def test_independent_heat_modes(self):
+        from four.heat import HEAT_KEYS, adjust
+
+        names = ("qi_itg", "qi_tem", "qe_itg", "qe_tem", "qe_etg", "pfe_itg", "pfe_tem", "gamma_max")
+        x = {k: np.asarray([i + 1.0]) for i, k in enumerate(names)}
+        y = adjust(x, np.log(1.6), 0.0)
+        for k in names:
+            np.testing.assert_allclose(y[k], x[k] * (1.6 if k in HEAT_KEYS else 1.0))
+        z = adjust(x, np.log(1.6), 0.3)
+        np.testing.assert_allclose(z["pfe_tem"] - x["pfe_tem"], 0.3 * x["qe_tem"])
+
+    def test_electron_validation_guard(self):
+        from four.heat import PARTICLE, PLANS, decision
+
+        rows = []
+        for group in PARTICLE:
+            for k in PLANS:
+                rows.append(
+                    dict(
+                        heat=k,
+                        particle=group,
+                        scheme="resolved",
+                        power=19,
+                        complete=True,
+                        count=306,
+                        te_keV={"early": 0.05, "mix": 0.04}.get(k, 0.06),
+                        ne_1e19_m3=0.3 if k == "mix" and group == "kr0" else 0.03,
+                        score=0.0003,
+                    )
+                )
+        d = decision(rows, "span")
+        self.assertEqual((d["safe0"], d["safe1"], d["free0"]), ("early", "mix", "mix"))
+        rows[0]["power"] = 17
+        with self.assertRaises(ValueError):
+            decision(rows, "span")
+
+    def test_masked_frozen_operator(self):
+        try:
+            import jax
+            import jax.numpy as jnp
+        except ImportError:
+            self.skipTest("Needs JAX for derivative verification")
+        from four.heat import compact, operation
+        from four.local_head import correction
+
+        rng = np.random.default_rng(12)
+        h = dict(
+            centers=rng.normal(size=(11, 10)),
+            scales=rng.uniform(0.8, 2, 10),
+            ratio=rng.normal(size=(11, 1)),
+            sigma=np.asarray(0.65),
+            gain=np.asarray(0.6),
+        )
+        x = h["centers"][:7] + 0.1
+        d = rng.normal(size=x.shape)
+        r = compact(h, 20)
+        v = operation()
+        u, g = jax.jvp(lambda a: v(a, r), (jnp.asarray(x),), (jnp.asarray(d),))
+        tol = 1e-8 if jax.config.x64_enabled else 1.0e-5
+        np.testing.assert_allclose(u, correction(x, h), atol=tol, rtol=tol)
+        np.testing.assert_allclose(
+            g,
+            (correction(x + 1.0e-5 * d, h) - correction(x - 1.0e-5 * d, h)) / 2.0e-5,
+            atol=tol,
+            rtol=tol,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

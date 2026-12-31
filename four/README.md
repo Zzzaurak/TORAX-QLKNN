@@ -356,6 +356,19 @@ do
 done
 ```
 
+## 电子热通量与粒子通量的联合核对
+
+[热通量支路](HEAT.zh-CN.md)先在三个训练功率中逐一留出，再进入独立的 19 MW 选择。使用上文按原样导出的旧正式 `resolved.npz`，以及经过验证的 `local_head`。下面三个阶段各自使用全新的 Python 进程。状态导数已包含归一化核分母的导数，训练表本身保持固定。
+
+```bash
+run_torax_cpu python -m four.heat_fit "$p" "$old_package/resolved.npz" "$f/heat"
+run_torax_cpu python -m four.heat "$p" "$f" validation --archive "$old_package/resolved.npz"
+run_torax_cpu python -m four.heat "$p" "$f" test
+run_torax_cpu python -m four.heat "$p" "$f" transfer --reference "$ref" --folder "$f/heat_free"
+```
+
+将 `$f/heat_free` 同其他工况目录一起传给 `four.regime_score`。名字前缀 `eh` 保留原粒子通量，`ep` 加入固定末段粒子支路，后缀为电子热通量样本方案，`zero` 表示关闭热修正。
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。
