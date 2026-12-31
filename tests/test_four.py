@@ -1,0 +1,190 @@
+"""Design, objective and numerical-controller tests, independent of the simulation environment."""
+
+import unittest
+
+import numpy as np
+
+from four.balance import balance, cosine, initial, surgery
+from four.design import SEEDS, TRAIN, WINDOWS, distribution, mask, plan, sample
+from four.integrators import SCHEMES, State, controller, work
+from four.metrics import dense, detail, pooled
+from four.regimes import CASES, physical, settings, time_grid
+from four.steps import select
+from multistep.files import EX, REF, read
+from multistep.metrics import Profiles
+from multistep.protocol import TIMES
+
+
+class Sampling(unittest.TestCase):
+    def test_support_and_coverage(self):
+        self.assertEqual(len(WINDOWS), 117)
+        for seed in SEEDS:
+            a = plan(seed)
+            self.assertEqual(a["point"].shape, (120, 256))
+            self.assertEqual(len(set(map(tuple, a["A"]))), 99)
+            self.assertEqual(set(map(tuple, a["B"])), set(map(tuple, WINDOWS)))
+            self.assertEqual(a["A"][:, 1].max() + 4, 68)
+            for p in TRAIN:
+                start = a["D"][a["D"][:, 0] == p, 1]
+                labels = start[:, None] + np.array([2, 4])
+                np.testing.assert_array_equal(np.bincount(((labels - 1) // 10).ravel()), np.full(8, 10))
+            for window in a["D"].reshape(5, 24, 2):
+                self.assertEqual(len(set((p, t // 10) for p, t in window)), 24)
+
+    def test_weighted_replications(self):
+        a = plan(SEEDS[0])
+        loss = np.ones((3, 39))
+        for k in ("C", "U", "E"):
+            p = distribution(k, loss[0])
+            self.assertAlmostEqual(p.sum(), 1)
+            self.assertGreater(np.min(p), 0)
+            self.assertAlmostEqual(p[-1] / p[0], 3 if k == "C" else 1)
+            draws = [sample(k, a, loss, i) for i in range(120)]
+            np.testing.assert_array_equal([x[0] for x in draws], a["B"][:, 0])
+            self.assertTrue(set((x[0], x[1]) for x in draws).issubset(set(map(tuple, WINDOWS))))
+        np.testing.assert_allclose(distribution("E", loss[0]), distribution("U", loss[0]))
+        loss[0, 38] = 1e6
+        self.assertGreater(distribution("E", loss[0])[-1], 0.65)
+        with self.assertRaises(ValueError):
+            distribution("E", -loss[0])
+
+    def test_adapter_connectivity(self):
+        split, shuffled = mask("heads"), mask("sparse")
+        self.assertFalse(np.array_equal(split, shuffled))
+        for axis in (0, 1):
+            np.testing.assert_array_equal(split.sum(axis), shuffled.sum(axis))
+        self.assertFalse(split[:11, [1, 2, 4, 5, 6]].any())
+        self.assertFalse(shuffled[:, 7].any())
+
+
+class Tasks(unittest.TestCase):
+    def test_pcgrad_is_vector_projection(self):
+        for n in range(15):
+            rng = np.random.default_rng(n)
+            g = rng.normal(size=(3, 8))
+            if n == 0:
+                g[0] = 0.0
+            order = rng.random((3, 3)).argsort(axis=1)
+            actual = g.copy()
+            for i in range(3):
+                for j in order[i]:
+                    if i != j and actual[i] @ g[j] < 0:
+                        actual[i] -= (actual[i] @ g[j]) / (g[j] @ g[j]) * g[j]
+            m = surgery(g @ g.T, order)
+            np.testing.assert_allclose(m @ g, actual, rtol=1e-12, atol=2e-15)
+        np.testing.assert_allclose(cosine(np.zeros((3, 3))), np.zeros((3, 3)))
+
+    def test_weighting_separates_local_and_profile_tasks(self):
+        for method in ("gradnorm", "uncertainty", "pcgrad", "mean"):
+            state = initial()
+            norm = np.diag([0.2, 1.0, 2.0, 50.0])
+            for i in range(120):
+                coef, nxt, proj = balance(
+                    method,
+                    state,
+                    norm,
+                    norm,
+                    np.array([0.01, 1.0, 10.0]),
+                    np.ones(3),
+                    np.tile(np.arange(3), (3, 1)),
+                )
+                self.assertAlmostEqual(coef.sum(), 1.0)
+                self.assertTrue((coef > 0.0).all())
+                self.assertEqual(nxt["iteration"], i + 1)
+                if i == 0:
+                    np.testing.assert_allclose(coef, [1 / 3] * 3)
+                state = nxt
+            if method == "uncertainty":
+                self.assertLess(coef[2], coef[0])
+            if method == "gradnorm":
+                self.assertGreater(coef[2], coef[0])
+
+    def test_conflict_is_detected(self):
+        g = np.array([[1.0, 0.0], [-1.0, 0.0], [0.0, 2.0]])
+        self.assertEqual(cosine(g @ g.T)[0, 1], -1.0)
+        np.testing.assert_allclose(
+            surgery(g @ g.T, np.tile(np.arange(3), (3, 1))) @ g, [[0.0, 0.0], [0.0, 0.0], [0.0, 2.0]]
+        )
+
+
+class Integration(unittest.TestCase):
+    def test_nested_real_grids(self):
+        coarse, fine = time_grid(1), time_grid(2)
+        self.assertEqual(len(coarse), 1992)
+        np.testing.assert_array_equal(coarse, fine[::2])
+        self.assertTrue(np.isin(TIMES, coarse).all())
+
+    def test_physical_inputs_match(self):
+        a = read(REF / "20MW/configuration.json")
+        b = read(EX / "configs/baseline.json")
+        for label in CASES:
+            new = settings(a, label)
+            self.assertEqual(physical(new), physical(settings(b, label)))
+            if label != "control":
+                self.assertNotEqual(physical(new), physical(a))
+        h = settings(a, "wave")["sources"]["generic_heat"]["P_total"]
+        self.assertAlmostEqual(np.trapezoid(list(h.values()), list(map(float, h))) / 80, 2e7)
+        self.assertEqual(a["profile_conditions"]["psi_source"], "geometry")
+
+    def test_causal_controllers(self):
+        y = np.ones((25, 3))
+        first = State(None, 0.0, y)
+
+        # Backward Euler on a scalar decay has a closed solution.
+        def advance(s, h):
+            nh = h if s.t >= 2.0 else min(h, 0.0625)
+            return State(None, s.t + nh, s.profiles / (1 + (0.08 if s.t < 2 else 0.8) * nh), 2, 1)
+
+        for name in ("resolved", "default", "speed4", "double6", "fine"):
+            d = controller(first, advance, SCHEMES[name], np.full(25, 1 / 25), np.ones(3))
+            w = work(d)
+            self.assertGreaterEqual(w["calls"], w["accepted"])
+            if name == "double6":
+                self.assertGreater(w["calls"], w["accepted"])
+                self.assertGreater(w["rejected"], 0)
+                take = d["attempts"][:, 6] == 1
+                self.assertLessEqual(np.max(d["attempts"][take, 3:6]), 0.001)
+            if name == "resolved":
+                self.assertEqual(w["first_steps"], 32)
+            np.testing.assert_allclose(d["internal_t"][d["targets"]], TIMES, rtol=0, atol=1.0e-8)
+
+    def test_selection_does_not_use_testing(self):
+        item = dict(
+            power=19,
+            name="a",
+            complete=True,
+            family="fixed",
+            score=1.0,
+            te_keV=2.0,
+            dense_te=2.0,
+            ne_1e19_m3=3.0,
+            calls=40,
+        )
+        self.assertEqual(len(select([item], (50,))), 4)
+        self.assertEqual(select([item], (39,)), [])
+        with self.assertRaises(ValueError):
+            select([dict(item, power=21)])
+
+    def test_density_contributions(self):
+        y = np.ones((41, 25, 3))
+        pred = y.copy()
+        pred[-3:, :, 2] += 1e19
+        p = Profiles(
+            19,
+            TIMES,
+            (np.arange(25) + 0.5) / 25,
+            np.ones((41, 25)),
+            np.array([1.0, 1.0, 1e19]),
+            pred,
+            y,
+        )
+        v = pooled([detail(p)])
+        self.assertAlmostEqual(v["ne_tail_share"], 1.0)
+        self.assertAlmostEqual(v["ne_last_share"], 1 / 3)
+        self.assertAlmostEqual(v["ne_76_80"], 1.0)
+        self.assertAlmostEqual(v["ne_1e19_m3"], np.sqrt(0.075))
+        self.assertAlmostEqual(dense(TIMES, pred, TIMES, y, p.rho, p.volume_m3)["dense_ne"], 0.25)
+
+
+if __name__ == "__main__":
+    unittest.main()
