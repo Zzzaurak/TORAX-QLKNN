@@ -292,6 +292,10 @@ class Diagnostics(unittest.TestCase):
         from four.influence import contrast, details
 
         d = comparison([(1.0, 2.0)] * 5)
+        q = comparison([(2.0, 3.0)] * 4 + [(10.0, 3.0)])
+        self.assertEqual((q["first_four_value"], q["first_four_baseline"]), (2.0, 3.0))
+        self.assertEqual((q["first_four_difference"], q["fifth_difference"]), (-1.0, 7.0))
+        self.assertGreater(q["difference"], 0.0)
         self.assertEqual(d["flip_fraction"], 2 / 32)
         self.assertEqual(d["wins"], 5)
         self.assertEqual(d["reduction_pct"], 50.0)

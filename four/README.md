@@ -478,3 +478,5 @@ run_torax_cpu python -m four.freeze "$f" --check-state
 ```
 
 选择这条路径时，不再对最后一个顺序使用普通的单卡训练入口。每个 CPU 作业只处理一个策略，有独立工作目录与互斥锁。各组保留共同的实验设计标识和实际执行环境。`train/final_order_cpu.json` 记录覆盖默认设备的顺序、原训练程序、复算凭据和 CPU 环境，`selection/lock.json` 的 `final_order_cpu` 字段绑定该顺序全部执行记录。未启用此选项时该字段为空。若使用两类硬件，应额外对照前四个顺序的结果。
+
+成对效应表另给出前四个顺序的候选值、基准值和平均差值（`first_four_value`、`first_four_baseline`、`first_four_difference`），以及第五个顺序的差值（`fifth_difference`）。用于检查去掉最后一个优化顺序后方向是否改变。该顺序本身也不同，二者之差不可直接解释成硬件效应。
