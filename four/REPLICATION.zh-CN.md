@@ -25,3 +25,15 @@ python -m four.factor_windows "$f" "$f/portion80" "$f/factor_end" \
 ```
 
 `--end` 是已核验的物理数据终点。`--cut` 是实际计分的截止时刻。两张网格使用相同的物理配置与初值。报告按工况和网格分开，各时段的 `pass_all` 会检查该段所有细化共同节点。单独列出训练顺序和留出工况，避免按组数或相邻时间点夸大重复数。
+
+## 复算参数平均模型
+
+完成 `four.order_test` 后，可在 CPU 双精度环境导出参考与主方案各自的五顺序参数平均。导出核对每一层平均值、全部来源与原生读出。对这两份平均权重再运行四项积分规则属于额外的事后检查，不重选主模型。
+
+```bash
+python -m four.pooled_weights "$p" "$f" "$f/averages"
+python -m four.replay "$f/averages/reference-average.qlknn" "$f/average_reference" \
+  --powers 19 17 21 23 --rules resolved short speed4 double3
+python -m four.replay "$f/averages/primary-average.qlknn" "$f/average_primary" \
+  --powers 19 17 21 23 --rules resolved short speed4 double3
+```
