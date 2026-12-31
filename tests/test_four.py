@@ -15,6 +15,19 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class RankReplay(unittest.TestCase):
+    def test_reverse_scan_preserves_original_rank_at_the_boundary(self):
+        from four.revisit import ranks_at
+
+        records = [{"index": 4, "ranks": 12}, {"index": 11, "ranks": 6}]
+        self.assertEqual(ranks_at([12, 11, 7, 5, 4, 0], 6, records), [6, 12, 12, 12, 6, 6])
+        self.assertEqual(ranks_at([10, 7], 6, []), [6, 6])
+        with self.assertRaises(ValueError):
+            ranks_at([14, 8], 6, records[::-1])
+        with self.assertRaises(ValueError):
+            ranks_at([1, 0], 6, [{"index": 1, "ranks": 0}])
+
+
 class InputDistance(unittest.TestCase):
     def test_same_time_and_face_differ_from_free_nearest_neighbor(self):
         from four.input_support import closest, tree

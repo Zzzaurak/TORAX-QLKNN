@@ -76,6 +76,41 @@ def bind(engine, store):
     engine.rg.qtm.QualikizTransportModel._run_qualikiz = exact
 
 
+def ranks_at(indices, initial, segments):
+    """A checkpoint itself retains the spectrum of the worker that wrote it."""
+    require(initial > 0 and indices and min(indices) >= 0, "Invalid original rank plan")
+    counts = [initial] * len(indices)
+    last = -1
+    for segment in segments:
+        point, ranks = segment["index"], segment["ranks"]
+        require(point >= 0 and point >= last and ranks > 0, "Invalid change of worker")
+        counts = [ranks if i > point else c for i, c in zip(indices, counts, strict=True)]
+        last = point
+    return counts
+
+
+def rank_plan(src, record, times):
+    from .resume_pool import verify
+
+    indices = [record["anchors"][t]["index"] for t in times]
+    cfg = record["setup"]
+    changes = []
+    if (src / "done.json").is_file():
+        meta = read(src / "done.json")
+        fp = src / "evolution.npz"
+        require(
+            meta["setup"] == sha(src / "setup.json") and meta["profiles"] == sha(fp),
+            "Changed original trajectory",
+        )
+        data = load_arrays(fp)
+        np.testing.assert_array_equal(data["spectrum"][: len(record["calls"])], record["calls"])
+        changes = verify(src, data)
+    elif (src / "allocations").exists():
+        for path in (src / "allocations").glob("start_*.json"):
+            require(read(path)["index"] >= max(indices), "Wait for the full restart ledger")
+    return ranks_at(indices, cfg["cpu"], changes)
+
+
 def run(args):
     sys.path.insert(0, str(ROOT / "tools"))
     from check_qualikiz import require_mpi
@@ -92,8 +127,9 @@ def run(args):
     cfg = record["setup"]
     root = output(args.dest / label)
     times = [t for t in TIMES[::-1] if t <= args.stop]
+    ranks = rank_plan(src, record, times)
     require(
-        cfg["cpu"] == args.cores and cfg["driver"] == sha(args.build / "qlk_repeat"),
+        max(ranks) == args.cores and cfg["driver"] == sha(args.build / "qlk_repeat"),
         "Original build and ranks required",
     )
     with (
@@ -125,6 +161,7 @@ def run(args):
                 order=list(map(int, times)),
                 driver=cfg["driver"],
                 cores=args.cores,
+                ranks=ranks,
                 code=sha(Path(__file__)),
             ),
         )
@@ -160,10 +197,16 @@ def run(args):
                 None,
             )[0]
 
-        worker = engine.p.w = engine.Worker(args.cores)
+        worker = None
         logs = []
         try:
-            for j, t in enumerate(times, 1):
+            for j, (t, count) in enumerate(zip(times, ranks, strict=True), 1):
+                if worker is None or worker.cores != count:
+                    if worker is not None:
+                        worker.close()
+                    worker = engine.p.w = engine.Worker(count)
+                    worker.count = j - 1
+                engine.alg.cache.clear()
                 entry = record["anchors"][t]
                 s, _ = trusted_pair(
                     src / "blocks",
@@ -186,6 +229,7 @@ def run(args):
                         case=case,
                         level=level,
                         time_s=t,
+                        ranks=count,
                         source_id=num,
                         repeat_id=j,
                         original=sha(fp),
@@ -198,7 +242,8 @@ def run(args):
                 table(root / "scans.csv", logs)
                 print("REPLAY", label, t, row["exact"], row["max_abs"], row["max_rel"], flush=True)
         finally:
-            worker.close()
+            if worker is not None:
+                worker.close()
         seal(
             root / "done.json",
             dict(

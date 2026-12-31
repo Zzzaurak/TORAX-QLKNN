@@ -14,7 +14,10 @@ from multistep.protocol import TIMES, require
 from .local_refine import early
 from .physical_data import ALL
 from .probe_fortran import fluxes
-from .revisit import compare
+from .revisit import compare, rank_plan
+
+# The published seven-scan pilot predates dynamic MPI allocation and has one rank count.
+PILOT_CODE = "ce89f68407a5932e7175e399939b1fbac547aefee0ca5b365f09552a6791a3c3"
 
 
 def inspect(raw, replica, key, stop):
@@ -25,6 +28,14 @@ def inspect(raw, replica, key, stop):
     record = early(src, stop)
     cfg = record["setup"]
     times = [int(t) for t in TIMES[::-1] if t <= stop]
+    ranks = rank_plan(src, record, times)
+    legacy = (
+        key == "circular-1"
+        and stop == 12
+        and spec["code"] == PILOT_CODE
+        and ranks == [cfg["cpu"]] * len(times)
+        and "ranks" not in spec
+    )
     fp = folder / "scans.csv"
     require(
         meta["setup"] == sha(folder / "setup.json")
@@ -33,8 +44,8 @@ def inspect(raw, replica, key, stop):
         and spec["original"] == sha(src / "setup.json")
         and spec["chain"] == record["chain"]
         and spec["driver"] == cfg["driver"]
-        and spec["cores"] == cfg["cpu"]
-        and spec["code"] == sha(ROOT / "four/revisit.py")
+        and spec["cores"] == max(ranks)
+        and (legacy or (spec["code"] == sha(ROOT / "four/revisit.py") and spec["ranks"] == ranks))
         and spec["order"] == times,
         "Invalid replica",
     )
@@ -50,6 +61,7 @@ def inspect(raw, replica, key, stop):
         require(
             r["case"] == case
             and int(r["level"]) == int(level)
+            and (legacy or int(r["ranks"]) == ranks[j - 1])
             and float(r["time_s"]) == t
             and int(r["source_id"]) == index
             and int(r["repeat_id"]) == j
@@ -72,6 +84,7 @@ def inspect(raw, replica, key, stop):
                 case=case,
                 level=int(level),
                 time_s=t,
+                ranks=ranks[j - 1],
                 source_id=index,
                 repeat_id=j,
                 input_abs=float(r["gap"]),
