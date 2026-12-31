@@ -854,5 +854,44 @@ class Interventions(unittest.TestCase):
         self.assertAlmostEqual(check["te_end"], 0.1)
 
 
+class RankingSensitivity(unittest.TestCase):
+    def test_least_target_displacement_and_its_direction(self):
+        from four.rank_stability import measure
+
+        a, b = np.array([0.0, 0.0]), np.array([2.0, 0.0])
+        fine = np.array([1.2, 4.0])
+        q = measure(a, b, fine, np.array([0.8, 4.0]))
+        self.assertTrue(q["better_fine"])
+        self.assertFalse(q["better_coarse"])
+        self.assertAlmostEqual(q["radius"], 0.2)
+        self.assertAlmostEqual(q["ratio"], 0.5)
+        self.assertAlmostEqual(q["gap"] + q["change"], q["coarse_gap"])
+        stable = measure(a, b, fine, fine + np.array([0.0, 0.11]))
+        self.assertTrue(stable["insensitive_at_grid"])
+        self.assertAlmostEqual(stable["change"], 0.0)
+        self.assertIsNone(measure(b, b, fine, a)["radius"])
+
+    def test_normalization_of_stability_scores(self):
+        from four.rank_stability import compare
+        from multistep.metrics import score
+
+        a = np.zeros((41, 25, 3))
+        b = a.copy()
+        a[1:, 7:9, 1] = 1.0
+        a[-1, :, 2] = 1.0e19
+        b[:10, :, 0] = 0.7
+        w = np.zeros((41, 25))
+        w[:, 6:22] = 1 / 16
+        scales = np.array([2, 2, 1.0e19])
+        items = {v["metric"]: v for v in compare(a, b, b, a, w, scales, {})}
+        actual = score((a - b)[1:], scales, w[1:])[0]
+        self.assertAlmostEqual(items["score"]["old"] ** 2, actual["score"])
+        self.assertAlmostEqual(items["te"]["old"], actual["te_keV"])
+        self.assertAlmostEqual(items["ne"]["old"], actual["ne_1e19_m3"])
+        self.assertAlmostEqual(items["ne_80"]["old"], 1.0)
+        self.assertAlmostEqual(items["ne_76"]["old"], np.sqrt(1 / 3))
+        self.assertAlmostEqual(items["score"]["ratio"], 0.5)
+
+
 if __name__ == "__main__":
     unittest.main()
