@@ -430,3 +430,15 @@ python -m four.portion_tables "$f/early_all" "$f/early_all/summary" --expect mai
 ```
 
 每行比较固定工况、终点、网格、积分规则和对照。只有实现和参数对应的五个训练顺序才构成一组。结果中的 `mesh` 是数值细化检查，`pass` 表示从 0 秒到该终点，任一共同节点的三场相对误差均低于 1%，`sensitive` 表示有超限，`unchecked` 表示只有细网格。物理变化量的判定取两个参与工况中较差的一项。该判定不检验实验数据与仿真是否吻合。局部通量使用给定状态上的直接调用，输出至 `flux` 表，和自由推进的 `forecast` 表分开。单独检查某一终点时应给出实际完成的 `--cases` 与 `--levels`。不以失败或缺失部分估算更晚时刻。
+
+### 旧强化权重的粒子支路复验
+
+若需要重现三个旧权重的补充实验，可分别在新进程中运行以下命令。三个模型一并导出，不按此次的测试误差挑选。完整运行要求 `history_controls` 和 `head_check/history/prior` 已通过复核。输出中的 `base.qlknn` 只含该目录所指的冻结主干。粒子修正还需同目录的 `head.npz` 及接口，使用方式见[推理说明](RUNTIME.zh-CN.md)。每次均比较 19 MW 的局部通量和两种启动步长下的 41 帧状态。
+
+```bash
+for name in eight average full
+do
+  python -m four.history_kit "$p" "$f" "$f/history_kit" "$name"
+  python "$f/history_kit/$name/particle_runtime.py"
+done
+```

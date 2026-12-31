@@ -2,7 +2,7 @@
 
 Run this standalone file in a fresh Python process. Use one bundle for the
 process, with one thread responsible for constructing and compiling models.
-No installed file is edited. The .qlknn file alone is the original two-step model.
+No installed file is edited. The .qlknn file alone is the frozen base network.
 """
 
 from __future__ import annotations
