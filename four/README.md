@@ -226,6 +226,23 @@ run_torax_cpu python -m four.order_test "$f" --stage select
 run_torax_cpu python -m four.order_test "$f" --stage test
 ```
 
+## 固定主干的粒子读出补充实验
+
+具体规则见[线性读出](READOUT.zh-CN.md)。`old_package` 中的可移植权重与上轮两步正式快照逐层核对，校验等效线性设计矩阵、冻结的热通量和档案签名。先在 19 MW 固定候选，再用独立进程复验原测试功率。
+
+```bash
+for stage in fit validation test
+do
+  run_torax_cpu python -m four.readout "$p" "$old_package/resolved.npz" "$f/readout" "$stage"
+done
+run_torax_cpu python -m four.fast "$ref" "$f/readout_free" \
+    --catalog "$f/readout/catalog.json" --backend cpu
+run_torax_cpu python -m four.fast "$ref" "$f/readout_bc" \
+    --catalog "$f/readout/catalog.json" --backend cpu --boundary
+```
+
+`readout_free` 和 `readout_bc` 也可直接传给 `four.regime_score`。其中的 `pr0` 和上轮正式模型使用相同参数，不重复计作一次训练。
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。

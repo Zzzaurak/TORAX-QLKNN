@@ -473,6 +473,48 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             group_effects([])
 
+    def test_two_ratio_readout_does_not_change_heat(self):
+        from four.readout import design, shift
+        from qlk711.point import FEATURES, OUTPUTS, TARGETS, TOTALS, predict
+
+        rng = np.random.default_rng(11)
+        w = dict(
+            variant="mlp",
+            input_mean=np.zeros(10),
+            input_stddev=np.ones(10),
+            target_mean=np.ones(8),
+            target_stddev=np.linspace(0.75, 2.0, 8),
+            features=FEATURES,
+            outputs=OUTPUTS,
+            targets=TARGETS,
+            totals=TOTALS,
+        )
+        for k in range(6):
+            layer = f"Dense_{k}."
+            n = 8 if k == 5 else 133
+            w[layer + "kernel"] = rng.normal(size=(10 if k == 0 else 133, n)) * 0.07
+            w[layer + "bias"] = rng.normal(size=n) * 0.01
+        x = rng.normal(size=(16, 10))
+        response, nominal = design(w, x)
+        d = rng.normal(size=268) * 0.2
+        changed = predict({**w, **shift(w, d)}, x)[1]
+        np.testing.assert_array_equal(nominal[:, :2], changed[:, :2])
+        np.testing.assert_allclose(changed[:, 2] - nominal[:, 2], response @ d, rtol=1e-10, atol=1e-12)
+
+    def test_readout_guard_excludes_worse_temperature(self):
+        from four.readout import INITIAL, select
+
+        old = dict(
+            power=19, rule="none", name=INITIAL, complete=True, score=0.1, te_keV=0.5, ne_1e19_m3=0.45
+        )
+        candidates = [dict(old, name=str(i), rule="all", te_keV=0.6, ne_1e19_m3=0.2) for i in range(23)]
+        rows = [old, *candidates, dict(old, rule="late", name="joint", ne_1e19_m3=0.32)]
+        self.assertEqual(select(rows)["primary"], "joint")
+        self.assertEqual(select(rows)["all"], INITIAL)
+        self.assertEqual(select(rows)["end"], INITIAL)
+        with self.assertRaises(ValueError):
+            select([*rows[:-1], dict(rows[-1], power=21)])
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()
