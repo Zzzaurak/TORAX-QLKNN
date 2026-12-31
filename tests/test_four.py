@@ -15,6 +15,43 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class Contributions(unittest.TestCase):
+    def test_additivity_and_removing_one_frame_without_refitting(self):
+        from four.contributions import breakdown
+
+        a = np.zeros((5, 4, 40, 3))
+        b = np.zeros_like(a)
+        a[..., 0, 1] = 40
+        b[..., -1, 1] = 10
+        a[..., :, 2] = 9
+        x, y, by_time, removed = breakdown(a, b)
+        np.testing.assert_allclose(by_time.sum(axis=-2), x - y)
+        np.testing.assert_array_equal(by_time[..., 0], 0)
+        np.testing.assert_allclose(by_time[..., 0, 1], 2 / 3)
+        np.testing.assert_allclose(by_time[..., -1, 1], -1 / 6)
+        np.testing.assert_allclose(removed[..., 0, 1], -np.sqrt(10 / 39))
+        np.testing.assert_allclose(removed[..., -1, 1], np.sqrt(40 / 39))
+        np.testing.assert_allclose(removed[..., 2], 3)
+        for v in (a[..., :-1, :], -a, np.full_like(a, np.nan)):
+            with self.assertRaises(ValueError):
+                breakdown(a, v)
+
+    def test_each_power_is_rooted_before_averaging(self):
+        from four.contributions import breakdown, summarize
+
+        a = np.zeros((5, 4, 40, 3))
+        a[:, 0] = 10000
+        a[:, 1] = 1
+        a[:, 2] = 9
+        a[:, 3] = 25
+        bands, times = summarize(breakdown(a, np.zeros_like(a)), {})
+        self.assertEqual(len(bands), 15)
+        self.assertEqual(len(times), 600)
+        self.assertEqual({r["gain"] for r in bands if r["group"] == "test"}, {3.0})
+        self.assertEqual({r["gain"] for r in bands if r["group"] == "19"}, {100.0})
+        self.assertTrue(all(r["omissions_improve"] == 40 for r in bands))
+
+
 class NativeReplay(unittest.TestCase):
     def test_binding_preserves_model_and_controller_order(self):
         from pathlib import Path
