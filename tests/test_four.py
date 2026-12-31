@@ -15,6 +15,31 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class LocalIntegration(unittest.TestCase):
+    def test_cap_only_changes_inside_declared_interval(self):
+        from four.midpoint import LocalRefinement, compare
+
+        def advance(s, h):
+            return State(None, s.t + h, s.profiles.copy(), 2, 1)
+
+        for name in ("resolved", "short"):
+            basic = SCHEMES[name]
+            path = LocalRefinement("fixed", basic.start)
+            self.assertEqual(
+                [path.fixed(t) for t in [0, 2, 13, 14, 27.9, 28, 78]],
+                [basic.start, 2, 2, 0.125, 0.125, 2, 2],
+            )
+            s = State(None, 0.0, np.ones((25, 3)))
+            a, b = (
+                controller(s, advance, q, np.full(25, 1 / 25), np.ones(3)) for q in (basic, path)
+            )
+            self.assertEqual(compare(a, b), 0.0)
+            self.assertEqual(len(b["calls"]) - len(a["calls"]), 105)
+            b["internal_state"][b["targets"][7], 2, 0] += 0.5
+            with self.assertRaises(ValueError):
+                compare(a, b)
+
+
 class RankReplay(unittest.TestCase):
     def test_reverse_scan_preserves_original_rank_at_the_boundary(self):
         from four.revisit import ranks_at
