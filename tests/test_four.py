@@ -662,6 +662,25 @@ class Integration(unittest.TestCase):
         self.assertAlmostEqual(x["difference"], 0.2)
         self.assertAlmostEqual(x["other_delta"], 0.0)
 
+    def test_last_time_can_reverse_mean_rmse(self):
+        from four.head_timing import split
+
+        before = np.ones((5, 3, 40))
+        before[:, :, -1] = 16.0
+        after = np.ones_like(before)
+        after[:, :, -2] = 4.0
+        stats, curve = split(before, after)
+        self.assertEqual((stats["wins"], stats["to78_wins"]), (5, 0))
+        self.assertLess(stats["candidate"], stats["baseline"])
+        self.assertGreater(stats["to78_candidate"], stats["to78_baseline"])
+        self.assertEqual(stats["to74_baseline"], stats["to74_candidate"])
+        self.assertAlmostEqual(stats["net"], 12 / 55)
+        self.assertAlmostEqual(stats["last"], 15 / 55)
+        self.assertAlmostEqual(stats["before_end"], -3 / 55)
+        self.assertEqual([v["t"] for v in curve], list(range(2, 81, 2)))
+        with self.assertRaises(ValueError):
+            split(before[:, :, :39], after[:, :, :39])
+
     def test_flux_audit_distinguishes_weak_channel_from_exact_replay(self):
         from four.revisit import compare
 
