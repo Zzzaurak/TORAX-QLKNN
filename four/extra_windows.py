@@ -40,7 +40,7 @@ def new_providers(sim, names):
     return group
 
 
-def load_refs(base):
+def load_refs(base, reference=None):
     from multistep.solver import reference_values
 
     from .metrics import FIELDS
@@ -49,10 +49,11 @@ def load_refs(base):
     sources = {}
     for case in TRAIN_EXTRA:
         name = case + "-2"
-        folder = base / "ref" / name
+        folder = (reference if reference is not None else base / "ref") / name
         data, info = verified(base / "physical", case, 2)
         require(
             info["setup"] == sha(folder / "setup.json")
+            and info["source"] == sha(folder / "done.json")
             and read(folder / "setup.json")["inputs"] == physical(parameters(case)),
             "Expansion case not matched",
         )

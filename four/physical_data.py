@@ -192,7 +192,10 @@ def reduce(source, dest):
         for k, v in fields.items():
             np.testing.assert_array_equal(prev[k], v)
     table(fp.with_suffix(".csv"), rows)
+    from .continue_ref import transition
+
     report = dict(
+        transition=transition(source),
         name=name,
         level=level,
         setup=sig,

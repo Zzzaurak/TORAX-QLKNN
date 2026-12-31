@@ -181,7 +181,7 @@ def run(args):
         more = None
         selected = tasks(args.stage)
         if any(kind == "mix" for pre, kind in selected):
-            inputs, proof = load_refs(args.base)
+            inputs, proof = load_refs(args.base, args.reference)
             more = ExtraWindows(sim, inputs)
             seal(path / "references.json", proof)
         for pre, kind in selected:
@@ -208,6 +208,7 @@ if __name__ == "__main__":
     cli.add_argument("old", type=Path)
     cli.add_argument("base", type=Path)
     cli.add_argument("--backend", choices=("cpu", "gpu"), default="gpu")
+    cli.add_argument("--reference", type=Path, help="Physical runs used for the expansion pairs")
     cli.add_argument("--stage", choices=("check", "early", "rest", "all"), default="all")
     cli.add_argument("--seed", type=int, nargs="+", choices=SEEDS, default=SEEDS)
     args = cli.parse_args()
