@@ -233,6 +233,99 @@ class ScientificControls(unittest.TestCase):
             matrix(dict(record, last=2 * np.eye(4)))
 
 
+class Diagnostics(unittest.TestCase):
+    def test_forecast_response_is_an_independent_change(self):
+        from four.regime_score import response
+
+        truth = np.full((41, 25, 3), 2.0)
+        ref = truth.copy()
+        ref[1:, :, 1] += 0.25
+        w = np.full((41, 25), 1 / 25)
+        same = response(truth + 0.1, ref + 0.1, truth, ref, w)
+        self.assertAlmostEqual(same["relative_te"], 0.0)
+        self.assertAlmostEqual(same["signal_te"], 0.25)
+        self.assertIsNone(same["relative_ti"])
+        missed = response(truth, truth, truth, ref, w)
+        self.assertAlmostEqual(missed["relative_te"], 1.0)
+
+    def test_refinement_detects_hidden_excursion(self):
+        from four.regime_score import pair_quality
+
+        def solution(n):
+            t = np.arange(40 * n + 1) * 2 / n
+            return dict(
+                t_s=t,
+                rho=(0.5 + np.arange(25)) / 25,
+                volume_m3=np.ones((len(t), 25)),
+                anchors=np.arange(0, len(t), n),
+                internal_state=np.ones((len(t), 25, 3)),
+            )
+
+        x, y = solution(2), solution(4)
+        x["internal_state"][5, :, 1] = 1.0125
+        r, v = pair_quality("example", x, y)
+        self.assertTrue(r["pass_output"])
+        self.assertFalse(r["pass_all"])
+        self.assertEqual(r["first_exceed"], 5)
+        self.assertEqual(sum(not s["passed"] for s in v), 1)
+        self.assertAlmostEqual(r["peak_te"], 0.0125)
+
+    def test_sign_flip_and_influence(self):
+        from four.evidence import comparison
+        from four.influence import contrast, details
+
+        d = comparison([(1.0, 2.0)] * 5)
+        self.assertEqual(d["flip_fraction"], 2 / 32)
+        self.assertEqual(d["wins"], 5)
+        self.assertEqual(d["reduction_pct"], 50.0)
+        with self.assertRaises(ValueError):
+            comparison([(1.0, 2.0)] * 4)
+        a = np.ones((3, 40, 3))
+        b = a.copy()
+        b[-1, 11, 1] = 4.0
+        self.assertEqual(contrast(b, a)["peak_fraction"], 1.0)
+        self.assertAlmostEqual(details(b)["te_excluding_23_24"], 1.0)
+
+    def test_fixed_program_and_ledger_agree(self):
+        from four.fast import expand
+
+        first = State(None, 0.0, np.full((25, 3), 2.0))
+
+        def advance(s, h):
+            return State(None, s.t + h, s.profiles / (1 + h * 0.01), 1, 1)
+
+        w = np.ones(25) / 25
+        scale = np.ones(3)
+        z = controller(first, advance, SCHEMES["short"], w, scale)
+        replay = expand(
+            first.profiles,
+            (40, len(z["calls"]), False, z["internal_state"][1:], z["calls"], z["targets"]),
+            w,
+            scale,
+        )
+        for k, x in z.items():
+            np.testing.assert_allclose(replay[k], x, rtol=1e-14, atol=1e-15)
+        with self.assertRaises(ArithmeticError):
+            expand(first.profiles, (2, 3, True, None, None, None), w, scale)
+
+    def test_startup_handoff_and_validation(self):
+        from four.onset import candidates, choose_onset, integrate
+
+        rule = candidates()
+        self.assertEqual(len(rule), 58)
+
+        def advance(s, h):
+            return State(None, s.t + h, s.profiles / (1 + h * 0.05), 1, 1)
+
+        for k in ("flat16", "grow128g1", "move512v4"):
+            z = integrate(
+                State(None, 0.0, np.ones((25, 3))), advance, rule[k], np.ones(25) / 25, np.ones(3)
+            )
+            np.testing.assert_array_equal(z["calls"][z["targets"][1] :, 2], np.full(39, 2.0))
+        with self.assertRaises(ValueError):
+            choose_onset([dict(power=23)])
+
+
 class Integration(unittest.TestCase):
     def test_nested_real_grids(self):
         coarse, fine = time_grid(1), time_grid(2)
