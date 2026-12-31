@@ -1,0 +1,181 @@
+# QLKNN 7_11 四项复验
+
+研究对象是模拟轨迹。主实验设计见[实验约定](PROTOCOL.zh-CN.md)，[数值与扩充设计](EXTENSION.zh-CN.md)和[参数位移实验](POST_ADAM.zh-CN.md)说明后续补充的对照。所有脚本从代码仓库根目录以模块形式执行。前一轮的输入及其重建步骤见[7_11 实验](../qlk711/README.md)。运行产物放在仓库之外。下例用新目录，避免覆盖已有实验。
+
+## 环境和数据
+
+沿用 Linux x86_64、Python 3.13、TORAX 2.0.0 和 fusion_surrogates 0.4.8 的训练环境，GPU 为单卡 RTX 4090。版本由 `multistep.runtime` 对照归档锁文件检查。训练运行时只改临时复制的 TORAX 包。原生时间步实验在独立进程读入未经修改的 TORAX。NumPy 复核和训练均启用 Python 断言，训练及推理启用 JAX 双精度。
+
+```bash
+set -e
+umask 077
+. ../activate.sh
+mkdir -p ../logs
+p="$TQ_ROOT/runs/qlk711"
+f="$TQ_ROOT/runs/new-four"
+model="$TQ_ROOT/results/qlk711/recommended/resolved.qlknn"
+mkdir -p "$f"
+export TQ_MPI_PREFIX="$f/env"
+python tools/verify.py --release
+JAX_PLATFORMS=cpu python -m unittest discover -s tests
+```
+
+需要前一轮的 `data`、`coarse`、`longfit`、`resolved`、前两个追加顺序的 `resolved_<种子>`，以及事后事件分析用的 `test/resolved`。主实验起点由 `paired_q1_e24.npz` 的 SHA-256 唯一指定，只读旧目录。所有 pickle 均须是仓库校验过的原始文件或自己生成的状态。不要加载来源不明的状态。计算集群上用 `sbatch` 提交耗时作业。示例中 `--wait` 用于显示先后关系，无依赖的 CPU 计算可以同时排队。
+
+## 窗口、任务梯度与选模
+
+```bash
+run_torax_gpu() { sbatch --wait --gres=gpu:rtx4090:1 four/job.slurm gpu "$@"; }
+run_torax_cpu() { sbatch --wait four/job.slurm cpu "$@"; }
+run_torax_gpu python -m four.pilot "$p" "$f/pilot"
+run_torax_cpu python -m four.pilot "$p" "$f/pilot-cpu" --backend cpu
+run_torax_cpu python -m four.audit "$f/pilot" "$f/checks" --replica "$f/pilot-cpu"
+for seed in 20261210 20261311 20261412 20261513 20261614
+do
+  run_torax_gpu python -m four.train "$p" "$f" --seed "$seed"
+done
+run_torax_cpu python -m four.freeze "$f" --check-state
+run_torax_gpu python -m four.evaluate "$f" --backend gpu
+run_torax_cpu python -m four.evidence "$f" "$f/results"
+run_torax_cpu python -m four.sensitivity "$f" "$f/robustness"
+```
+
+`train` 会校验前三个旧顺序。每个顺序跑 42 组，每组 120 次参数更新。只试跑时可以限定 `--sampler A --strategy mean --stop 1`，随后用相同配置继续。第 1 步和此后每 10 步写入一次优化器及抽样状态，首顺序 A 会比较续跑和直跑的下一步。不同主实验训练作业共用一把目录锁，请串行执行。验证选择在全部数据通过校验后写入 `selection/lock.json`。评测以完整功率为单位，失败的轨迹不按部分时长评分。
+
+```bash
+run_torax_gpu python -m four.adam_control "$p" "$f"
+run_torax_gpu python -m four.adam_test "$f" --backend gpu
+```
+
+以上补充实验独立保存，只有逐步等长对照读入投影组的位移长度。两组都使用主实验等权组真实取到的训练窗口。各组已保存的完整结果会在重启时核验并跳过。
+
+## 启动过程与时间积分
+
+```bash
+run_torax_cpu python -m four.steps "$model" "$f/steps" validation
+run_torax_cpu python -m four.steps "$model" "$f/steps" test --all-test
+run_torax_cpu python -m four.efficiency "$f/steps" "$f/timing"
+run_torax_cpu python -m four.event "$p" "$f/event"
+run_torax_cpu python -m four.onset "$model" "$f/onset"
+```
+
+`--all-test` 评估所有预先定义的阈值，便于分析灵敏度。验证选择存放在 `validation/choices.csv`。记录文件中 `calls` 每行依次是起止时间、步长上限、内外层迭代次数和路径角色。角色 0 为主尝试，1 为两半步路径。`attempts` 每行依次是起点、上限、实际整步、三个无量纲变化量或误差估计、接受标记、调用数和接受的子步数。`internal_t` 和 `internal_state` 只包含接受的状态。`targets` 直接索引 41 个共同节点。细轨迹另用接受状态做分段线性插值，再按真实时间积分。两台机器的拒步路径可能不同，可在 `four.efficiency` 中用 `--replica` 比较。
+
+逐点预热的配对控制需先导出相同起点。然后对 `paired-warm.qlknn` 用独立目录重复前三条命令。
+
+```bash
+JAX_PLATFORMS=cpu python - "$p" "$f" <<'PY'
+import sys
+from pathlib import Path
+from four.scenario import archived
+from qlk711.stock import export_plain
+export_plain(*archived(Path(sys.argv[1]))["warm"], Path(sys.argv[2])/"paired-warm.qlknn")
+PY
+```
+
+## 物理求解
+
+`four/mpi.sh` 适用于已具备运行时依赖和 GNU Fortran 的 Ubuntu 24.04 amd64 节点。它校验 Ubuntu 的四个 Open MPI 包并解到新前缀，使用仓库源码重新编译系统所需的两个程序。编译探针和全量模拟在分配到的节点执行，不要求 root 权限。若机器已有兼容的 MPI 环境，可直接用仓库中的 `tools/build_qualikiz.py` 和 `tools/check_qualikiz.py`。重新生成的二进制文件限在兼容的 CPU 上使用。
+
+```bash
+sbatch --wait --cpus-per-task=17 four/job.slurm cpu bash four/mpi.sh "$TQ_MPI_PREFIX"
+build="$TQ_MPI_PREFIX/build"
+sbatch --wait --cpus-per-task=12 four/job.slurm mpi python -m four.probe_fortran "$build" "$f/fortran20" --cores 12
+```
+
+每条轨迹使用一个持久 MPI 进程组，17 面全轮廓。一个进程组只运行一个工况和一个分辨率，运行目录独占。下面以基本网格的 20 MW 对照为例。第 1、2 级分别用 6、12 个逻辑 CPU。也可换用不同核数，但要为每个分辨率从头建立新目录。原始时间表和变更项由 [regimes.py](regimes.py) 固定。
+
+```bash
+sbatch --wait --cpus-per-task=6 --time=23:50:00 four/job.slurm mpi \
+  python -m four.reference "$f/ref/control-1" control --level 1 --cores 6 --build "$build"
+sbatch --wait --cpus-per-task=12 --time=23:50:00 four/job.slurm mpi \
+  python -m four.boundary reference "$f/ref/boundary-2" --level 2 --cores 12 --build "$build"
+```
+
+其余原始工况为 wave、location、width、temperature、density、current、circular 和 jprofile。`boundary` 始终走独立的边界匹配入口。运行时目录包括物理配置与网格、`spectra` 每次真实通量计算、`blocks` 配对状态及多步积分历史、`status` 求解日志。只从已提交且摘要可复核的状态恢复。每个 2 秒时刻一定提交状态，额外重启计算的谱不重复作为独立训练状态。完成后由 `evolution.npz` 和 `done.json` 保存完整演化并确认结束。
+
+## 数据扩充
+
+`ref` 设为所比较的同一组物理运行根目录。`four.physical_data` 重建并检查每一个状态和配对的通量文件，随后 `four.features` 只处理五个扩充工况。保留 19 MW 验证集和主实验训练尺度。
+
+```bash
+ref="$f/ref"
+run_torax_cpu python -m four.physical_data "$ref" "$f/physical"
+run_torax_cpu python -m four.features "$ref" "$f/physical" "$f/features"
+run_torax_gpu python -m four.rewarm "$p" "$f" old
+run_torax_gpu python -m four.rewarm "$p" "$f" mix
+run_torax_gpu python -m four.transfer "$p" "$f" --reference "$ref"
+run_torax_gpu python -m four.transfer_test "$f" --backend gpu
+```
+
+`four.transfer --stage early` 可以在追加轨迹完成前执行两个纯旧数据对照，再以 `--stage rest` 跑其余四组。它们都使用 D 分层的原有时间顺序。新的预测模型清单由 `transfer_test/catalog.json` 提供，路径相对于清单所在目录。
+
+## 数值复核与单独续算
+
+[数值约定](NUMERICS.zh-CN.md)给出调整依据。前两秒末尾的配对状态是断点。基本网格为第 191 步，细网格为第 382 步。后段保留同一个时间表、更换稳定化项系数。仅初始前缀和输入来自原目录，之后不再读入原轨迹。
+
+```bash
+run_torax_cpu python -m four.forecast "$f/ref" "$f/blind" --old "$p"
+run_torax_cpu python -m four.matched "$f/ref" "$f/matched" --old "$p" --keys original
+run_torax_cpu python -m four.mesh "$p" "$f/ref" "$f/matched" "$f/mesh2" \
+  --chi 30 15 20 45 60 45 30 60 22 75 --diffusion 15 8 10 22 30 15 25 15 15 45
+run_torax_cpu python -m four.mesh "$p" "$f/ref" "$f/matched" "$f/mesh3" \
+  --chi 10 6 3 12 8 10 15 13 6 10 --diffusion 5 3 1 6 4 8 5 4 1 2
+sbatch --wait --cpus-per-task=17 four/job.slurm mpi \
+  python -m four.interval "$build" "$f/interval26" --cores 17 --start 26 \
+  --variants 10-5-32 30-15-32 3-1-32 10-5-64
+run_torax_cpu python -m four.calibration "$f/checks" --mesh "$f/mesh2" "$f/mesh3" \
+  --probe "$f/fortran20" --interval "$f/interval26"
+run_torax_cpu python -m four.choose_mesh "$f/checks/stability.csv" "$f/interval26" "$f/checks"
+```
+
+单纯复现本轮轨迹时，原参数分支可以直接使用 `--stop 191` 或 `--stop 382`。保留 `setup.json`、`blocks`、`spectra` 和 `geometry.json`。边界匹配工况还需 `intervention.json`。后段用原来的构建目录和核数。以下给出一条示例，替换工况名和级别即可运行其他分支。
+
+```bash
+name="control-1"
+sbatch --wait --cpus-per-task=6 --time=22:00:00 four/job.slurm mpi \
+  python -m four.continue_ref "$f/ref/$name" "$f/revised/$name" --cores 6 --build "$build" \
+  --chi 10 --particle 5
+ref="$f/revised"
+```
+
+接着用这里的 `ref` 执行上述数据扩充步骤。主实验和扩充实验先保存模型清单再计算留出轨迹。计算 `four.forecast` 时，新的初态来自 TORAX 配置，工况目录只提供输入校验和初始时刻的交叉检查。使用 `four.matched` 时保持原 SBDF2 参数，`four.matched_change` 则逐网格读取已确认的调整。解析几何的对照为 jprofile，较低电流的规定密度对照为 boundary。
+
+```bash
+run_torax_cpu python -m four.boundary forecast "$ref" "$f/boundary_prior" --old "$p"
+run_torax_cpu python -m four.boundary matched "$ref" "$f/boundary_grid" --old "$p" --keys original
+run_torax_cpu python -m four.matched_change "$p" "$ref" "$f/revised_grid"
+run_torax_cpu python -m four.forecast "$ref" "$f/locked" --new "$f"
+run_torax_cpu python -m four.boundary forecast "$ref" "$f/locked_bc" --new "$f"
+catalog="$f/transfer_test/catalog.json"
+run_torax_gpu python -m four.fast "$ref" "$f/mixed" --catalog "$catalog" --backend gpu
+run_torax_gpu python -m four.fast "$ref" "$f/mixed_bc" --catalog "$catalog" --backend gpu --boundary
+run_torax_cpu python -m four.regime_score "$f/physical" "$f/regimes" "$f/blind" "$f/matched" \
+  "$f/boundary_prior" "$f/boundary_grid" "$f/revised_grid" "$f/locked" "$f/locked_bc" "$f/mixed" "$f/mixed_bc"
+```
+
+## 训练与推理交叉复验
+
+主推荐模型仍然以 19 MW 的选择文件为准。积分方案对已选模型的影响由 `joint_steps` 检查。另将训练中的启动上限调到 1/32 秒，只在固定 A、D 等权组训练，内部步数上限放宽到 96，物理时长、辅助批次和 120 次更新不变。交叉测试两种训练步长和两种推理步长，分开报告每个功率和顺序。此组是根据已观察到的积分敏感性开展的事后检查。
+
+```bash
+run_torax_cpu python -m four.joint_steps "$f"
+run_torax_gpu python -m four.startup_fit "$p" "$f" train
+run_torax_gpu python -m four.startup_fit "$p" "$f" test
+run_torax_cpu python -m four.influence "$f/steps" "$f/timing" --warm "$f/warm_steps"
+run_torax_cpu python -m four.weights "$p" "$f" "$f/weights"
+```
+
+`warm_steps` 是前述预热权重的时间步实验目录。权重包里的 `primary` 指按预定验证条件选定的组，`native` 限定为可直接导出标准 7_11 文件的组。两者以第一个固定顺序作便捷示例，同时保存其他顺序、来源摘要和验证结果。不要将单个权重文件的评分与五个顺序的均值混用。
+
+## 同一状态上的通量复核
+
+当扩充权重目录已经封存，使用相同参考状态提取特征，与同一时空点的 Fortran 通量比较。每个工况分别检查两级网格，每级 40 个输出时刻、每时刻 17 个面，包括 ρ = 0.92 的最后一个有效通量面。剖面评分仍然只使用 16 个网格单元。这里的条件预测不引入未来状态到自由推进中。输出的三通道分别是主离子热通量、电子热通量和电子粒子通量。反双曲正弦误差使用最初的三个训练功率确定的每面尺度。
+
+```bash
+run_torax_cpu python -m four.flux_test "$p" "$f" "$ref" "$f/flux_test"
+```
+
+## 如何理解样本数
+
+五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。
