@@ -4,6 +4,8 @@
 
 ## 环境和数据
 
+[数据核对与公开库比较](DATA.zh-CN.md)区分了原项目 10D 近邻样本、7_11 初始化和 2.8.7 耦合轨迹，列出旧数据的温度梯度覆盖范围。
+
 沿用 Linux x86_64、Python 3.13、TORAX 2.0.0 和 fusion_surrogates 0.4.8 的训练环境，GPU 为单卡 RTX 4090。版本由 `multistep.runtime` 对照归档锁文件检查。训练运行时只改临时复制的 TORAX 包。原生时间步实验在独立进程读入未经修改的 TORAX。NumPy 复核和训练均启用 Python 断言，训练及推理启用 JAX 双精度。
 
 ```bash
