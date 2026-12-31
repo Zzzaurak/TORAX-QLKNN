@@ -15,6 +15,32 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class InputDistance(unittest.TestCase):
+    def test_same_time_and_face_differ_from_free_nearest_neighbor(self):
+        from four.input_support import closest, tree
+
+        query = np.zeros((2, 17, 10))
+        s = np.ones(10)
+        s[1] = 2.0
+        first = np.zeros_like(query)
+        first[:, :, 1] = 6.0
+        first[0, 0, 1] = 0.0
+        second = np.zeros_like(query)
+        second[:, :, 2] = 2.5
+        library = np.stack((first, second))
+        d, delta = closest(query, library, s)
+        self.assertEqual(d[0, 0], 0.0)
+        self.assertEqual(d[0, 1], 2.5)
+        self.assertEqual(d[1, 0], 2.5)
+        np.testing.assert_allclose(d**2, np.sum(delta**2, axis=-1))
+        nn = tree(library, s)
+        np.testing.assert_array_equal(nn.query(query / s, workers=1)[0], np.zeros((2, 17)))
+        with self.assertRaises(ValueError):
+            closest(query, library, np.zeros_like(s))
+        with self.assertRaises(ValueError):
+            closest(query, library[:, :1], s)
+
+
 class PhysicalCross(unittest.TestCase):
     def test_effects_average_only_the_matching_orders(self):
         from four.design import SAMPLERS, STRATEGIES
