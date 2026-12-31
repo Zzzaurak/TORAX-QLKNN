@@ -124,7 +124,18 @@ def average(rows):
     return out
 
 
-def run(base, dest, backend):
+def batch(entries, root, marker, maximum):
+    """Return a short batch, or the complete list for the final validation pass."""
+    if maximum is None:
+        return entries, True
+    require(maximum > 0, "Use a positive limit")
+    missing = [k for k in entries if not (root / k / marker).exists()]
+    if len(missing) <= maximum:
+        return entries, True
+    return missing[:maximum], False
+
+
+def run(base, dest, backend, max_new=None):
     lock, digest = read_lock(base)
     keys = requests(lock)
     from qlk711.physics import Physics, session
@@ -148,14 +159,16 @@ def run(base, dest, backend):
         refs = {VAL: sim.validation, **{mw: sim.test_reference(mw) for mw in TEST}}
         items, records = [], []
         proofs = {}
-        for a, b, n in keys:
-            for seed in SEEDS:
-                entry = a, b, n, seed
-                stats, result = collect(sim, base, lock, dest, sig, refs, entry)
-                items.extend(stats)
-                records.append(result)
-                tag = row_key(*entry)
-                proofs[tag] = sha(dest / tag / "complete.json")
+        entries = {row_key(*k, seed): (*k, seed) for k in keys for seed in SEEDS}
+        tags, final = batch(list(entries), dest, "complete.json", max_new)
+        for tag in tags:
+            stats, result = collect(sim, base, lock, dest, sig, refs, entries[tag])
+            items.extend(stats)
+            records.append(result)
+            proofs[tag] = sha(dest / tag / "complete.json")
+        if not final:
+            print("Batch committed. Resume with the same arguments.", flush=True)
+            return
     for name, data in (("per_power", items), ("per_seed", records), ("results", average(records))):
         dense_table(dest / (name + ".csv"), data)
     seal(
@@ -178,7 +191,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("base", type=Path)
     cli.add_argument("--backend", choices=("gpu", "cpu"), default="cpu")
+    cli.add_argument("--max-new", type=int, help="Limit new models in this allocation")
     args = cli.parse_args()
     dest = output(args.base / "evaluation")
     with exclusive(dest):
-        run(args.base.resolve(), dest, args.backend)
+        run(args.base.resolve(), dest, args.backend, args.max_new)

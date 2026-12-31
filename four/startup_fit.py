@@ -19,7 +19,7 @@ from qlk711.rollout import Simulator, unpack
 from qlk711.schemes import SCHEMES
 
 from .design import BUDGET, INITIAL, SEEDS, Arm, plan
-from .evaluate import predict
+from .evaluate import batch, predict
 from .freeze import dense_table, read_lock, snapshot
 from .metrics import detail, pooled
 from .pilot import inputs, sources
@@ -100,7 +100,7 @@ def fit(base, sim, initial, lock, arm, directory):
     )
 
 
-def train(old, base, dest, backend):
+def train(old, base, dest, backend, max_new=None):
     lock, key = read_lock(base)
     data, val, _ = training(old / "data")
     with session(dest, backend) as (o, net, env):
@@ -120,9 +120,14 @@ def train(old, base, dest, backend):
         seal(dest / "setup.json", cfg)
         sim = Simulator(o, net, data, val, CAP, DT["short"])
         p = inputs(old)
-        for a in SAMPLING:
-            for seed in SEEDS:
-                fit(base, sim, p, lock, Arm(a, "mean", seed), dest)
+        arms = [Arm(a, "mean", seed) for a in SAMPLING for seed in SEEDS]
+        tags, final = batch([arm.label for arm in arms], dest, "done.json", max_new)
+        for arm in arms:
+            if arm.label in tags:
+                fit(base, sim, p, lock, arm, dest)
+        if not final:
+            print("Batch committed. Resume with the same arguments.", flush=True)
+            return
         seal(
             dest / "lock.json",
             dict(
@@ -196,10 +201,11 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("stage", choices=("train", "test"))
     cli.add_argument("--backend", choices=("gpu", "cpu"), default="gpu")
+    cli.add_argument("--max-new", type=int, help="Limit new training runs in this allocation")
     args = cli.parse_args()
     folder = output(args.base / "startup_fit")
     with exclusive(folder), monitor(args.base, "startup_" + args.stage, args.backend):
         if args.stage == "train":
-            train(args.old, args.base, folder, args.backend)
+            train(args.old, args.base, folder, args.backend, args.max_new)
         else:
             assess(args.base, folder, args.backend)

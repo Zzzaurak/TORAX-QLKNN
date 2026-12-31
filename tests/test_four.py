@@ -893,5 +893,26 @@ class RankingSensitivity(unittest.TestCase):
         self.assertAlmostEqual(items["score"]["ratio"], 0.5)
 
 
+class SharedCompute(unittest.TestCase):
+    def test_bounded_batches_finish_with_full_recheck(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from four.evaluate import batch
+
+        names = list("ABCD")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(batch(names, root, "proof", None), (names, True))
+            self.assertEqual(batch(names, root, "proof", 2), (["A", "B"], False))
+            for k in "AC":
+                (root / k).mkdir()
+                (root / k / "proof").touch()
+            self.assertEqual(batch(names, root, "proof", 1), (["B"], False))
+            self.assertEqual(batch(names, root, "proof", 2), (names, True))
+            with self.assertRaises(ValueError):
+                batch(names, root, "proof", 0)
+
+
 if __name__ == "__main__":
     unittest.main()
