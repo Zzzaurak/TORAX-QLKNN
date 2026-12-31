@@ -9,7 +9,6 @@ from pathlib import Path
 import numpy as np
 
 from multistep.files import (
-    exclusive,
     load_arrays,
     output,
     read,
@@ -25,6 +24,7 @@ from multistep.selection import validate_steps
 from .design import BUDGET, SAMPLERS, SEEDS, STRATEGIES, Arm
 from .freeze import dense_table, read_lock, snapshot
 from .metrics import detail, original, pooled
+from .workers import ownership, subset
 
 
 def requests(lock):
@@ -135,7 +135,7 @@ def batch(entries, root, marker, maximum):
     return missing[:maximum], False
 
 
-def run(base, dest, backend, max_new=None):
+def run(base, dest, backend, max_new=None, part=None):
     lock, digest = read_lock(base)
     keys = requests(lock)
     from qlk711.physics import Physics, session
@@ -160,12 +160,15 @@ def run(base, dest, backend, max_new=None):
         items, records = [], []
         proofs = {}
         entries = {row_key(*k, seed): (*k, seed) for k in keys for seed in SEEDS}
-        tags, final = batch(list(entries), dest, "complete.json", max_new)
+        tags, final = batch(subset(list(entries), part), dest, "complete.json", max_new)
         for tag in tags:
             stats, result = collect(sim, base, lock, dest, sig, refs, entries[tag])
             items.extend(stats)
             records.append(result)
             proofs[tag] = sha(dest / tag / "complete.json")
+        if part is not None:
+            print("Partition committed", part, len(tags), "all in partition", final, flush=True)
+            return
         if not final:
             print("Batch committed. Resume with the same arguments.", flush=True)
             return
@@ -192,7 +195,14 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("--backend", choices=("gpu", "cpu"), default="cpu")
     cli.add_argument("--max-new", type=int, help="Limit new models in this allocation")
+    cli.add_argument(
+        "--part",
+        type=int,
+        nargs=2,
+        metavar=("INDEX", "COUNT"),
+        help="Score one disjoint subset. A final, unpartitioned pass builds the summary.",
+    )
     args = cli.parse_args()
     dest = output(args.base / "evaluation")
-    with exclusive(dest):
-        run(args.base.resolve(), dest, args.backend, args.max_new)
+    with ownership(dest, args.part):
+        run(args.base.resolve(), dest, args.backend, args.max_new, args.part)

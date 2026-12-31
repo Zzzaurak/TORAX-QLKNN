@@ -996,6 +996,34 @@ class RankingSensitivity(unittest.TestCase):
 
 
 class SharedCompute(unittest.TestCase):
+    def test_partitioned_scores_cannot_overlap_with_final_check(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from four.workers import ownership, subset
+
+        labels = list(range(41))
+        parts = [subset(labels, (i, 3)) for i in range(1, 4)]
+        self.assertEqual(sum(map(len, parts)), len(labels))
+        self.assertEqual(set().union(*parts), set(labels))
+        self.assertEqual(subset(labels, None), labels)
+        with self.assertRaises(ValueError):
+            subset(labels, (0, 3))
+        with self.assertRaises(ValueError):
+            subset(labels, (1, 42))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with ownership(root, (1, 3)), ownership(root, (2, 3)):
+                with self.assertRaises(BlockingIOError), ownership(root, None):
+                    pass
+                with self.assertRaises(BlockingIOError), ownership(root, (1, 3)):
+                    pass
+                with self.assertRaises(ValueError), ownership(root, (3, 4)):
+                    pass
+            with ownership(root, None):
+                with self.assertRaises(BlockingIOError), ownership(root, (2, 3)):
+                    pass
+
     def test_bounded_batches_finish_with_full_recheck(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

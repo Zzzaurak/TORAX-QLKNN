@@ -13,7 +13,7 @@ from time import perf_counter
 
 import numpy as np
 
-from multistep.files import ROOT, exclusive, output, read, save_arrays, seal, sha, write
+from multistep.files import ROOT, output, read, save_arrays, seal, sha, write
 from multistep.protocol import TIMES, require
 from multistep.resources import monitor
 from multistep.selection import validate_steps
@@ -26,6 +26,7 @@ from .design import BUDGET, CAP, INITIAL, SAMPLERS, SEEDS, Arm
 from .pilot import setup, sources
 from .project import change, project
 from .tasks import PLAN, TWO, derivatives, displacement
+from .workers import ownership, subset
 
 TREATMENTS = ("projected", "length")
 
@@ -147,7 +148,14 @@ def run(args):
     base = args.base
     dest = output(base / "post_adam")
     pilot, digest, schedules = design(base)
-    with exclusive(dest), session(dest, args.backend) as (o, net, env):
+    chosen = None
+    if args.part is not None:
+        require(
+            tuple(args.seed) == SEEDS and tuple(args.sampler) == SAMPLERS,
+            "Use the full grid with --part",
+        )
+        chosen = set(subset([(s, a) for s in SEEDS for a in SAMPLERS], args.part))
+    with ownership(dest, args.part), session(dest, args.backend) as (o, net, env):
         sim, p = setup(o, net, args.old)
         seal(
             dest / "setup.json",
@@ -171,6 +179,8 @@ def run(args):
         for seed in args.seed:
             seq = schedules[seed]
             for a in args.sampler:
+                if chosen is not None and (seed, a) not in chosen:
+                    continue
                 arm = Arm(a, "mean", seed)
                 source = base / "train" / arm.label
                 require(
@@ -202,6 +212,13 @@ if __name__ == "__main__":
     cli.add_argument("--sampler", nargs="+", choices=SAMPLERS, default=SAMPLERS)
     cli.add_argument("--seed", nargs="+", type=int, choices=SEEDS, default=SEEDS)
     cli.add_argument("--backend", choices=("cpu", "gpu"), default="gpu")
+    cli.add_argument(
+        "--part",
+        type=int,
+        nargs=2,
+        metavar=("INDEX", "COUNT"),
+        help="Keep each projection and length control together",
+    )
     args = cli.parse_args()
     with monitor(args.base, "post_adam", args.backend):
         run(args)
