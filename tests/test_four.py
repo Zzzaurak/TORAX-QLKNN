@@ -644,6 +644,11 @@ class Integration(unittest.TestCase):
                         new.append(dict(**sample, case=case, method=rule, model=m, grid=grid))
         table, pairs = compare(prior, new)
         self.assertEqual(len(table), 1080)
+        historic, old_pairs = compare(prior, [], prior_only=True)
+        self.assertEqual(historic, [v for v in table if v["panel"] == "old"])
+        self.assertEqual(old_pairs, [v for v in pairs if v["panel"] == "old"])
+        with self.assertRaises(ValueError):
+            compare(prior, new, prior_only=True)
         x = next(
             v
             for v in pairs
@@ -963,6 +968,35 @@ class RankLedger(unittest.TestCase):
 
 
 class CommonHorizon(unittest.TestCase):
+    def test_physical_order_pairs_remain_separate_by_horizon_and_grid(self):
+        from four.portion_tables import summarize
+
+        tests = [
+            dict(
+                model=f"A{i}{tag}",
+                rule="short",
+                level="2",
+                case="circular",
+                end=str(t),
+                n=str(t // 2),
+                pass_all="",
+                te=str(t + i + delta),
+            )
+            for t in (4, 18)
+            for tag, delta in (("base", 1), ("tail", 0))
+            for i in range(5)
+        ]
+        grouped, paired = summarize(tests, ("te", "te_24"), (4, 18), (2,))
+        self.assertEqual(len(grouped), 4)
+        self.assertEqual(len(paired), 2)
+        self.assertEqual([p["wins"] for p in paired], [5, 5])
+        self.assertEqual([p["mesh"] for p in paired], ["unchecked", "unchecked"])
+        self.assertEqual([p["value"] for p in paired], [6.0, 20.0])
+        with self.assertRaises(ValueError):
+            summarize(tests[:-1], ("te",), (4, 18), (2,))
+        with self.assertRaises(ValueError):
+            summarize(tests, ("te",), (4, 18), (1, 2))
+
     def test_no_initial_frame_or_unobserved_tail(self):
         from four.portion_results import accuracy, local_scores, weights
 
@@ -976,6 +1010,9 @@ class CommonHorizon(unittest.TestCase):
         a = accuracy(p, target, w, np.ones(3))
         self.assertAlmostEqual(a["te"], 0.2 / np.sqrt(2.0))
         self.assertAlmostEqual(a["te_end"], 0.2)
+        self.assertAlmostEqual(a["te_after_2"], 0.2)
+        self.assertNotIn("ne_76_80", a)
+        self.assertNotIn("te_24", a)
         self.assertAlmostEqual(a["score"], 0.2**2 / 6)
         with self.assertRaises(ValueError):
             accuracy(p[:1], target, w, np.ones(3))

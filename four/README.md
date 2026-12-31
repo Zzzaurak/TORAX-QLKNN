@@ -416,3 +416,17 @@ run_torax_cpu python -m four.portion_results "$p" "$old_package/resolved.npz" \
 `four.portion` 检查每段状态和通量的对应关系。每个评分时刻从 TORAX 全状态重建十维输入，复核可从实际谱输入直接对应的八列。相同状态上的局部预测与自由演化的剖面误差分开计算。若已验证主实验和扩充实验，可在评分时加 `--include main extra` 并补充相应自由预测目录。在 `--levels 2` 和指定 `--cases` 下也可独立核对细网格。没有另一档时，不会给出通过网格检查的标记。
 
 实际运行建议按计算资源分批放行。包括校验作业在内的后台任务共用额度，避免在共享机器上把所有独立复验同时提交。
+
+可在各个实际达到的终点独立进行汇总。下面的第一条处理上述早期检查。第二条在全部五个训练顺序和相应复验齐备后单列旧功率结果。第三条与第四条展示如何检查需要完整配对的新增工况数据。
+
+```bash
+python -m four.portion_tables "$f/early_check" "$f/early_check/summary"
+python -m four.head_results "$f" "$f/head_prior" --prior-only
+python -m four.portion_results "$p" "$old_package/resolved.npz" \
+    "$f" "$f/portion" "$f/early_all" --end 18 --cut 4 18 --include main extra \
+    --forecasts "$f"/{blind,boundary_prior,head_free,locked,locked_bc,mixed,mixed_bc} \
+    "$f"/head_check/{0,1,2,3,4,history}/external
+python -m four.portion_tables "$f/early_all" "$f/early_all/summary" --expect main extra head
+```
+
+每行比较固定工况、终点、网格、积分规则和对照。只有实现和参数对应的五个训练顺序才构成一组。结果中的 `mesh` 是数值细化检查，`pass` 表示从 0 秒到该终点，任一共同节点的三场相对误差均低于 1%，`sensitive` 表示有超限，`unchecked` 表示只有细网格。物理变化量的判定取两个参与工况中较差的一项。该判定不检验实验数据与仿真是否吻合。局部通量使用给定状态上的直接调用，输出至 `flux` 表，和自由推进的 `forecast` 表分开。单独检查某一终点时应给出实际完成的 `--cases` 与 `--levels`。不以失败或缺失部分估算更晚时刻。

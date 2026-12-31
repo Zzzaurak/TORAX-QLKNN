@@ -61,12 +61,13 @@ def classify(model):
     return GROUP_KEYS[model] if model in GROUP_KEYS else (model, 0)
 
 
-def grouped(items, fields):
+def grouped(items, fields, *, labels=GROUP_KEYS, contrasts=CONTRASTS):
+    replicated = {key for key, _ in labels.values()}
     bank = {}
     constants = {}
     for r in items:
         # Groups that do not have five replicates are enumerated, not inferred from numeric suffixes.
-        name, idx = classify(r["model"])
+        name, idx = labels.get(r["model"], (r["model"], 0))
         case = r["case"]
         subgroup = (case, int(r["grid"]), r.get("method", "local"), r.get("baseline", ""))
         if subgroup not in constants:
@@ -89,7 +90,7 @@ def grouped(items, fields):
         )
         vectors = {}
         for key, g in by_model.items():
-            count = len(SEEDS) if key in GROUPS else 1
+            count = len(SEEDS) if key in replicated else 1
             require(set(g) == set(range(count)), f"Missing optimizer order for {key}")
             done = [r for r in g.values() if r.get("complete", "True") == "True"]
             summary = dict(**common, model=key, total=count, completed=len(done))
@@ -104,7 +105,7 @@ def grouped(items, fields):
                         vectors[key, field] = z
                         summary[field + "_sd"] = float(z.std(ddof=1))
             cells.append(summary)
-        for a, b in CONTRASTS:
+        for a, b in contrasts:
             if a not in by_model or b not in by_model:
                 continue
             for field in fields:

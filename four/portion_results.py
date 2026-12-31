@@ -43,6 +43,12 @@ def accuracy(pred, truth, w, scales):
     for j, name in enumerate(LABELS):
         result[name] = float(np.sqrt(np.mean(y[:, j] ** 2)))
         result[name + "_end"] = float(y[-1, j])
+    if len(y) > 1:
+        result["te_after_2"] = float(np.sqrt(np.mean(y[1:, 1] ** 2)))
+    if len(y) == 40:
+        result["ne_76_80"] = float(np.sqrt(np.mean(y[-3:, 2] ** 2)))
+        result["ne_70_80"] = float(np.sqrt(np.mean(y[-6:, 2] ** 2)))
+        result["te_24"] = float(y[11, 1])
     return result
 
 
@@ -113,7 +119,7 @@ def support(controls, branch, x):
     return result
 
 
-def trials(folders, targets):
+def trials(folders, targets, expected):
     bank = {}
     for folder in folders:
         for info, z, parent in cases(folder):
@@ -121,6 +127,8 @@ def trials(folders, targets):
             if name not in targets:
                 continue
             require(parent == targets[name], "Case configuration drift")
+            if info["model"] in expected:
+                require(info["weight"] == expected[info["model"]], "Forecast and local weights differ")
             key = name, info["model"], info["method"]
             require(key not in bank, "Duplicate forecast")
             bank[key] = None if z is None else z["internal_state"][z["targets"]]
@@ -133,6 +141,10 @@ def trials(folders, targets):
 def score(args):
     stages = args.include or []
     conditions = args.cases
+    require(
+        all(len(x) == len(set(x)) for x in (conditions, args.cut, args.levels, args.forecasts)),
+        "Repeated case, endpoint, grid or forecast folder",
+    )
     controls = portable(args.weights, catalogue(args.old, args.base, stages))
     folder = args.base / "local_head"
     locked = restore(args.old, folder)["krtail01"]
@@ -148,20 +160,28 @@ def score(args):
             z, meta = verified(args.input, name, level, args.end)
             sources[name, level] = meta
             references[name, level] = z
-    forecasts = trials(args.forecasts, {k: sources[k, 2]["setup"] for k in conditions})
+    snapshots = {k: str(p["digest"]) for k, p in controls.items()}
+    forecasts = trials(
+        args.forecasts,
+        {k: sources[k, 2]["setup"] for k in conditions},
+        {**snapshots, "base": MODEL_SHA, "krtail01": locked["sha256"]},
+    )
     differences = []
     per_method = []
     response_rows = []
     direct = []
+    grid_error = {}
     for name in conditions:
         y = references[name, 2]
         if 1 in args.levels:
             c = references[name, 1]
             np.testing.assert_allclose(c["t"], y["t"][::2], atol=1e-9, rtol=0)
             np.testing.assert_allclose(c["volume"], y["volume"][::2], rtol=1e-11)
-            e = discrepancy(c["y"], y["y"][::2], c["volume"])
-        else:
-            e = None
+            grid_error[name] = discrepancy(c["y"], y["y"][::2], c["volume"])
+    for name in conditions:
+        e = grid_error.get(name)
+        if e is not None:
+            c = references[name, 1]
         for level in args.levels:
             z = references[name, level]
             x = z["x"][1:].reshape(-1, 10)
@@ -210,9 +230,15 @@ def score(args):
                                 continue
                             old = references[baseline, level]
                             gt = old["y"][old["indices"][: n + 1]]
+                            pair = common.copy()
+                            if baseline in grid_error:
+                                btime = references[baseline, 1]["t"]
+                                other_peak = grid_error[baseline][btime <= stop].max()
+                                pair["mesh_peak"] = max(pair["mesh_peak"], float(other_peak))
+                                pair["pass_all"] = pair["mesh_peak"] < 0.01
                             response_rows.append(
                                 dict(
-                                    **common,
+                                    **pair,
                                     model=model,
                                     rule=rule,
                                     baseline=baseline,
@@ -241,9 +267,9 @@ def score(args):
             scenarios=conditions,
             levels=args.levels,
             physical={f"{k}-{n}": s["profiles"] for (k, n), s in sources.items()},
-            snapshots={k: str(p["digest"]) for k, p in controls.items()},
+            snapshots=snapshots,
             head=locked["sha256"],
-            forecasts={k.name: sha(k / "complete.json") for k in args.forecasts},
+            forecasts={str(i): sha(k / "complete.json") for i, k in enumerate(args.forecasts)},
             scales=scale.tolist(),
             tables=tables,
         ),

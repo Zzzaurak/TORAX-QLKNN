@@ -84,7 +84,8 @@ def macro(items, label):
     return summary
 
 
-def compare(prior, external):
+def compare(prior, external, *, prior_only=False):
+    require(not prior_only or len(external) == 0, "Unexpected external scores")
     groups = {}
     for v in prior:
         groups.setdefault((v["tag"], v["method"]), {})[int(v["power"])] = v
@@ -114,7 +115,8 @@ def compare(prior, external):
         require(key not in cfg and v["case"] in SCOPE, "Unexpected physical case")
         cfg[key] = rep
         outputs.append(rep)
-    require(len(cfg) == 36 * len(METHODS) * (5 + len(SCOPE) * 2), "Incomplete paired set")
+    extra = 0 if prior_only else len(SCOPE) * 2
+    require(len(cfg) == 36 * len(METHODS) * (5 + extra), "Incomplete paired set")
     effects = []
     for panel, case, level, rule in sorted({k[:-1] for k in cfg}):
         sub = {
@@ -154,12 +156,16 @@ def compare(prior, external):
     return outputs, effects
 
 
-def run(base, dest):
+def run(base, dest, *, prior_only=False):
     lock, proof = read_lock(base)
     prior, inputs, folders = read_outputs(base, lock)
-    physical = output(dest / "physical")
-    score_external(base / "physical", folders, physical)
-    out, effects = compare(prior, rows(physical / "regimes.csv"))
+    external, digest = [], None
+    if not prior_only:
+        physical = output(dest / "physical")
+        score_external(base / "physical", folders, physical)
+        external = rows(physical / "regimes.csv")
+        digest = sha(physical / "regime_checks.json")
+    out, effects = compare(prior, external, prior_only=prior_only)
     dense_table(dest / "scores.csv", out)
     dense_table(dest / "paired.csv", effects)
     write(
@@ -168,7 +174,8 @@ def run(base, dest):
             code=sha(Path(__file__)),
             selection=proof,
             prior=inputs,
-            physical=sha(physical / "regime_checks.json"),
+            physical=digest,
+            prior_only=prior_only,
             scores=sha(dest / "scores.csv"),
             paired=sha(dest / "paired.csv"),
         ),
@@ -179,5 +186,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("base", type=Path)
     cli.add_argument("dest", type=Path)
+    cli.add_argument("--prior-only", action="store_true", help="Only the four historic power levels")
     args = cli.parse_args()
-    run(args.base, output(args.dest))
+    run(args.base, output(args.dest), prior_only=args.prior_only)
