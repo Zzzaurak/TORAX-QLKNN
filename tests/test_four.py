@@ -643,6 +643,24 @@ class Integration(unittest.TestCase):
         self.assertAlmostEqual(x["difference"], 0.2)
         self.assertAlmostEqual(x["other_delta"], 0.0)
 
+    def test_flux_audit_distinguishes_weak_channel_from_exact_replay(self):
+        from four.revisit import compare
+
+        p = np.ones((3, 17))
+        q = p.copy()
+        exact = compare(p, q)
+        self.assertEqual(exact["exact"], 51)
+        self.assertFalse(exact["flagged"])
+        q[1, 4] += 8.0e-6
+        small = compare(p, q)
+        self.assertEqual(small["exact"], 50)
+        self.assertFalse(small["strict"])
+        self.assertFalse(small["flagged"])
+        q[0, 7] += 1.0
+        divergent = compare(p, q)
+        self.assertTrue(divergent["flagged"])
+        self.assertEqual((divergent["channel"], divergent["face"]), ("ion", 14))
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()
