@@ -17,7 +17,7 @@ from qlk711.physics import session
 from qlk711.rollout import unpack
 
 from .design import BUDGET, CAP, INITIAL, SEEDS, Arm
-from .expansion import CELLS, EPOCHS, UPDATES, label, orders
+from .expansion import CELLS, EPOCHS, STAGES, UPDATES, label, orders, tasks
 from .extra_windows import ExtraWindows, compare, load_refs
 from .physical_data import TRAIN_EXTRA
 from .pilot import setup, sources
@@ -143,15 +143,6 @@ def trajectory(sim, banks, path, p, pre, kind, seed, initial, sig):
     )
 
 
-def tasks(stage):
-    held = (("none", "old"), ("old", "old"))
-    if stage == "early":
-        return held
-    if stage == "rest":
-        return tuple(k for k in CELLS if k not in held)
-    return CELLS
-
-
 def run(args):
     path = output(args.base / "transfer")
     with exclusive(path), session(path, args.backend) as (o, net, env):
@@ -209,7 +200,7 @@ if __name__ == "__main__":
     cli.add_argument("base", type=Path)
     cli.add_argument("--backend", choices=("cpu", "gpu"), default="gpu")
     cli.add_argument("--reference", type=Path, help="Physical runs used for the expansion pairs")
-    cli.add_argument("--stage", choices=("check", "early", "rest", "all"), default="all")
+    cli.add_argument("--stage", choices=STAGES, default="all")
     cli.add_argument("--seed", type=int, nargs="+", choices=SEEDS, default=SEEDS)
     args = cli.parse_args()
     args.base = output(args.base)

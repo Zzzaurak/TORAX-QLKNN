@@ -17,6 +17,25 @@ LR = 6e-6
 PRE = ("none", "old", "mix")
 ORIGINS = ("old", "mix")
 CELLS = tuple(product(PRE, ORIGINS))
+STAGES = ("check", "early", "windows", "flux", "rest", "all")
+
+
+def tasks(stage):
+    """Partition the same six cells by the physical inputs available to the run."""
+    require(stage in STAGES, "Unknown transfer stage")
+    held = (("none", "old"), ("old", "old"))
+    if stage == "check":
+        return ()
+    if stage == "early":
+        return held
+    if stage == "windows":
+        # True L2 trajectories are complete. No new point labels have been read yet.
+        return tuple(k for k in CELLS if k[0] != "mix" and k[1] == "mix")
+    if stage == "flux":
+        return tuple(k for k in CELLS if k[0] == "mix")
+    if stage == "rest":
+        return tuple(k for k in CELLS if k not in held)
+    return CELLS
 
 
 def stream(rng, rows: int, count: int):

@@ -462,6 +462,20 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             winner([*grid, grid[0]], (BUDGET,), SEEDS[:-1])
 
+    def test_staged_transfer_only_reads_released_data(self):
+        from four.expansion import CELLS, tasks
+
+        self.assertEqual(tasks("check"), ())
+        self.assertEqual(tasks("all"), CELLS)
+        self.assertEqual(tasks("early"), (("none", "old"), ("old", "old")))
+        self.assertEqual(tasks("windows"), (("none", "mix"), ("old", "mix")))
+        self.assertEqual(tasks("flux"), (("mix", "old"), ("mix", "mix")))
+        rest = tasks("windows") + tasks("flux")
+        self.assertEqual(rest, tasks("rest"))
+        self.assertCountEqual(tasks("early") + rest, CELLS)
+        with self.assertRaises(ValueError):
+            tasks("other")
+
     def test_transfer_matrix_unique_labels(self):
         from four.design import SAMPLERS, SEEDS, STRATEGIES
         from four.factor import NAMES, RULES, group_effects, tag
