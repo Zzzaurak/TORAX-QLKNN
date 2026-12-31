@@ -441,6 +441,38 @@ class Integration(unittest.TestCase):
         self.assertAlmostEqual(effects["interaction"], 0.05)
         self.assertEqual(effects["heat_given_N"] + effects["particle_given_F"], effects["total"])
 
+    def test_leave_one_order_cannot_see_its_metric(self):
+        from itertools import product
+
+        from four.design import BUDGET, SAMPLERS, SEEDS, STRATEGIES
+        from four.order_test import FIELDS, winner
+
+        grid = []
+        for a, b, s in product(SAMPLERS, STRATEGIES, SEEDS):
+            values = dict.fromkeys(FIELDS, 2.0)
+            if a == "D" and b == "mean":
+                values = dict.fromkeys(FIELDS, 1.0 if s != SEEDS[-1] else 10.0)
+            grid.append(
+                dict(sampler=a, strategy=b, seed=s, update=BUDGET, power=19, complete=True, **values)
+            )
+        self.assertEqual(winner(grid, (BUDGET,), SEEDS)[0], ("A", "gradnorm", BUDGET))
+        self.assertEqual(winner(grid, (BUDGET,), SEEDS[:-1])[0], ("D", "mean", BUDGET))
+        with self.assertRaises(ValueError):
+            winner([*grid, dict(grid[-1], power=23)], (BUDGET,), SEEDS[:-1])
+        with self.assertRaises(ValueError):
+            winner([*grid, grid[0]], (BUDGET,), SEEDS[:-1])
+
+    def test_transfer_matrix_unique_labels(self):
+        from four.design import SAMPLERS, SEEDS, STRATEGIES
+        from four.factor import NAMES, RULES, group_effects, tag
+
+        self.assertEqual(len(NAMES) * len(RULES), 10)
+        labels = {tag(a, b, s) for a in SAMPLERS for b in STRATEGIES for s in SEEDS}
+        self.assertEqual(len(labels), 210)
+        self.assertTrue(all(v.isalnum() for v in labels))
+        with self.assertRaises(ValueError):
+            group_effects([])
+
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
         pred = y.copy()

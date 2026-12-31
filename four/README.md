@@ -207,6 +207,25 @@ run_torax_cpu python -m four.fast "$ref" "$f/history_bc" \
 
 将 `history_free`、`history_bc` 同时传给 `four.regime_score` 即可一起计分。
 
+## 选择稳定性与 210 份权重的场景复核
+
+[复验设计](REPLICATION.zh-CN.md)另行说明用途。每个优化顺序训练完成后可立即生成该顺序的盲预测。这里不仅读取入选的几组。等全部训练和物理轨迹完成后，逐个对照主分析的锁定记录。外部工况各自在本工况内作配对比较。保留锁定模型在另一执行方式下的结果，独立复算只用于检查并另表计数。
+
+```bash
+for seed in 20261210 20261311 20261412 20261513 20261614
+do
+  part="$f/factor/$seed"
+  run_torax_cpu python -m four.factor "$f" --seed "$seed"
+  run_torax_cpu python -m four.fast "$ref" "$part/regular" --catalog "$part/catalog.json" \
+      --backend cpu --cases control current circular jprofile
+  run_torax_cpu python -m four.fast "$ref" "$part/boundary" --catalog "$part/catalog.json" \
+      --backend cpu --boundary
+done
+run_torax_cpu python -m four.factor "$f" --report "$f/factor_results"
+run_torax_cpu python -m four.order_test "$f" --stage select
+run_torax_cpu python -m four.order_test "$f" --stage test
+```
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。
