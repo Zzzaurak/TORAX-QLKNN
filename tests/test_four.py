@@ -15,6 +15,52 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class NumericArchive(unittest.TestCase):
+    def test_interval_failure_is_retained_at_the_next_clean_endpoint(self):
+        from four.audit_dataset import intervals
+
+        def sample(n):
+            return {
+                "t": np.linspace(0, 4, n),
+                "volume": np.ones((n, 25)),
+                "indices": np.array([0, n // 2, n - 1]),
+                "y": np.ones((n, 25, 3)),
+            }
+
+        a, b = sample(5), sample(9)
+        a["y"][1, :, 1] *= 1.03
+        rows = intervals("control", a, b)
+        self.assertEqual(rows[0]["channel"], "te")
+        self.assertAlmostEqual(rows[0]["peak"], 0.03)
+        self.assertFalse(rows[0]["pass_interval"])
+        self.assertTrue(rows[1]["pass_interval"])
+        self.assertFalse(rows[1]["pass_to_here"])
+
+    def test_flux_and_state_have_their_own_spectrum_indices(self):
+        from four.audit_dataset import training
+
+        x = np.zeros((4, 17, 10))
+        y = np.ones((4, 17, 3))
+        t = np.array([0.0, 0.5, 1.0, 2.0])
+        iq = np.array([0, 3])
+        face = np.arange(26) / 25
+        number = np.array([1, 2, 4, 5])
+        v = dict(
+            x=x,
+            y=y,
+            t=t,
+            anchors=iq,
+            rho=face[7:24],
+            spectrum=number,
+            weight=np.array([0.125, 0.25, 0.375, 0.25]),
+        )
+        ref = dict(t=t, indices=iq, x=x[iq], flux=y[iq], rho_face=face, spectrum=number[iq])
+        self.assertEqual(training(v, ref), 68)
+        ref["spectrum"][-1] -= 1
+        with self.assertRaises(AssertionError):
+            training(v, ref)
+
+
 class LocalIntegration(unittest.TestCase):
     def test_cap_only_changes_inside_declared_interval(self):
         from four.midpoint import LocalRefinement, compare

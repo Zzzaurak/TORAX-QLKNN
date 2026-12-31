@@ -191,6 +191,8 @@ run_torax_cpu python -m four.weights "$p" "$f" "$f/weights"
 
 ## 同一状态上的通量复核
 
+对于十个工况均完成的双网格数据，可单独导出不含 pickle 的数值包。运行 `python -m four.numeric_bundle "$f/portion80" "$f/research-data" --end 80 --features "$f/features"`。短轨迹检查用 `"$f/portion"` 与 `--end 18`，不传特征目录。各工况划分、数据列和质量标记见[数值包说明](DATASET.zh-CN.md)。在导出目录运行 `python audit_dataset.py` 可独立检查两网格的全截面时间细化差异与逐点对齐情况。
+
 当扩充权重目录已经封存，使用相同参考状态提取特征，与同一时空点的 Fortran 通量比较。每个工况分别检查两级网格，每级 40 个输出时刻、每时刻 17 个面，包括 ρ = 0.92 的最后一个有效通量面。剖面评分仍然只使用 16 个网格单元。这里的条件预测不引入未来状态到自由推进中。输出的三通道分别是主离子热通量、电子热通量和电子粒子通量。反双曲正弦误差使用最初的三个训练功率确定的每面尺度。
 
 ```bash
