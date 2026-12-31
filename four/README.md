@@ -314,6 +314,48 @@ sbatch --wait --cpus-per-task=6 four/job.slurm mpi python -m four.revisit \
 
 对所有十种物理设置和两级计算各运行一次。粗网格用 6 个进程，细网格用 12 个进程。独立重算的 820 个时刻覆盖 41,820 个通量分量，不能证明其余每个内部节点逐位可复现。
 
+## 两个短时段的复核
+
+[时段与判据](CONDITIONAL.zh-CN.md)在查看 22 秒及之后的新工况前确定。新目录 `$f/condition` 存神经闭合计算，`$f/horizons` 存 Fortran 条件计算。这里沿用上文的 `$ref`、`$build` 和 `$p`。Fortran 条件续算读取已经提交的第二级网格的状态和完整 SBDF2 历史。每种工况、每个时段在独立进程中运行，以下顺序命令可按本地调度情况拆开。神经模型只使用给定的初态和后处理量。
+
+```bash
+for case_id in control current boundary circular jprofile
+do
+  for t in 22 78
+  do
+    sbatch --wait --cpus-per-task=12 four/job.slurm mpi python -m four.conditional \
+      "$ref" "$build" "$f/horizons" --case "$case_id" --start "$t" --cores 12
+  done
+done
+
+for kind in old head locked extra
+do
+  run_torax_cpu python -m four.conditional_nn "$p" "$f" "$ref" "$f/condition" --group "$kind"
+done
+
+run_torax_cpu python -m four.conditional_results "$p" "$f" "$ref" "$f/condition" \
+    "$f/horizons" "$f/conditional_results"
+run_torax_cpu python -m four.revisit_audit "$ref" "$f/revisit" "$f/repeat_results"
+```
+
+对于两个相邻层级未通过的区间，可以增加 `--level 8` 或 `--level 16` 分别重跑。每一级均从同一个 L2 归档状态启动。复核会分列各级同一时刻的计算结果。检查点不随这些结果改变。
+
+## 固定样本库的计算成本
+
+运行验证需先完成本页的局部支路导出及原生复验。训练与独立通量校验保留原始公式。以下实验仅用于固定样本库时的推理及状态灵敏度。先对比状态值、雅可比向量积和反向梯度，再进入完整模拟。每个方法独立驻留一个进程，正序、反序各执行一次。计时在预热后开始，逐状态核对在计时后进行。
+
+```bash
+run_torax_cpu python -m four.speed_check "$p" "$bundle" "$f/accelerate" verify
+for trial in ordinary analytic matrix
+do
+  run_torax_cpu python -m four.speed_check "$p" "$bundle" "$f/accelerate" "$trial"
+done
+for trial in matrix analytic ordinary
+do
+  run_torax_cpu python -m four.speed_check "$p" "$bundle" "$f/accelerate" "$trial" --order -1
+done
+```
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。

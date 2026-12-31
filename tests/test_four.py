@@ -682,5 +682,76 @@ class Integration(unittest.TestCase):
         self.assertAlmostEqual(dense(TIMES, pred, TIMES, y, p.rho, p.volume_m3)["dense_ne"], 0.25)
 
 
+class VerifiedIntervals(unittest.TestCase):
+    def test_conditional_grid(self):
+        from four import local_refine
+        from four.conditional import grid, key, resolution
+
+        for level in (4, 8, 16):
+            t = grid(level)
+            self.assertTrue(np.all(np.diff(t) > 0))
+            np.testing.assert_array_equal(t[:: level // 2], time_grid(2))
+            np.testing.assert_equal(
+                [sum((t > x) & (t <= x + 2)) for x in (22, 78)], [level * 32, level * 64]
+            )
+            with resolution(level):
+                np.testing.assert_array_equal(t, local_refine.time_grid(4))
+            self.assertIs(local_refine.time_grid, time_grid)
+        self.assertEqual(key("circular", 22, 4), "circular-22-4")
+        with self.assertRaises(ValueError):
+            key("density", 22, 4)
+
+    def test_conditional_peak_and_endpoint(self):
+        from four.conditional import endpoint, refinement
+
+        volume = np.ones((3, 25))
+        w = np.zeros(25)
+        w[6:22] = 1 / 16
+        y = np.broadcast_to([1.0, 2.0, 1.0e19], (5, 25, 3)).copy()
+        a = dict(t=np.arange(3.0), y=y[::2].copy(), volume=volume, weight=w)
+        b = dict(t=np.arange(5) * 0.5, y=y)
+        self.assertTrue(refinement(a, b, a)["passed"])
+        a["y"][1, 1, 1] += 1.0
+        r = refinement(a, b, a)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["peak_te"], 0.1)
+        self.assertEqual(r["when"], 1.0)
+        self.assertEqual(r["end_te"], 0.0)
+        a["y"][-1, 6, 2] += 1.0e19
+        np.testing.assert_allclose(endpoint(a["y"][-1], y[-1], w), [0.0, 0.0, 0.25])
+
+    def test_kernel_gradient(self):
+        try:
+            import jax
+            import jax.numpy as jnp
+        except ImportError:
+            self.skipTest("Needs JAX for derivative verification")
+        from four.particle_fast import prepare
+        from four.particle_runtime import correction
+
+        rng = np.random.default_rng(65)
+        head = dict(
+            centers=rng.normal(size=(11, 10)),
+            scales=rng.uniform(0.8, 2, 10),
+            ratio=rng.normal(size=(11, 1)),
+            sigma=np.asarray(0.65),
+            gain=np.asarray(0.7),
+        )
+        x = head["centers"][:6] + 0.25 * rng.normal(size=(6, 10))
+        d = rng.normal(size=(6, 10))
+        h = 1.0e-5
+        dy = (correction(x + h * d, head) - correction(x - h * d, head)) / (2 * h)
+        dtype = jnp.float64 if jax.config.x64_enabled else jnp.float32
+        for mat in (True, False):
+            val, deriv = jax.jvp(
+                prepare(head, matrix=mat),
+                (jnp.asarray(x, dtype=dtype),),
+                (jnp.asarray(d, dtype=dtype),),
+            )
+            tol = 1e-8 if jax.config.x64_enabled else 1e-5
+            np.testing.assert_allclose(val, correction(x, head), atol=tol, rtol=tol)
+            np.testing.assert_allclose(deriv, dy, atol=tol, rtol=tol)
+
+
 if __name__ == "__main__":
     unittest.main()
