@@ -107,6 +107,107 @@ class Tasks(unittest.TestCase):
         )
 
 
+class ScientificControls(unittest.TestCase):
+    def test_validation_guard_and_tie_break(self):
+        from four.freeze import choose
+
+        def row(group, n, score, te=1.0, ne=1.0, complete=True):
+            return dict(
+                sampler=group,
+                strategy="mean",
+                update=n,
+                score=score,
+                te_keV=te,
+                ne_1e19_m3=ne,
+                complete=complete,
+                power=19,
+            )
+
+        items = [
+            row("A", 120, 1.0),
+            row("B", 120, 0.8, ne=1.1),
+            row("E", 120, 0.9),
+            row("U", 60, 0.9),
+            row("C", 60, 0.9),
+            row("D", 120, 0.1, complete=False),
+        ]
+        selected, by_name = choose(items)
+        self.assertEqual(selected["primary"], ("C", "mean", 60))
+        self.assertEqual(selected["unrestricted"], ("B", "mean", 120))
+        self.assertNotIn("D-mean", by_name)
+        with self.assertRaises(ValueError):
+            choose([*items, dict(items[0], power=21)])
+
+    def test_two_units_of_replication(self):
+        from four.evaluate import average
+
+        rows = [
+            dict(sampler="A", strategy="mean", seed=s, update=120, complete=i != 0)
+            for i, s in enumerate(SEEDS)
+        ]
+        self.assertFalse(average(rows)[0]["complete"])
+        with self.assertRaises(ValueError):
+            average(rows[1:])
+
+    def test_boundary_control(self):
+        from four.boundary import alternate, forcing, times
+
+        cfg = read(EX / "configs/baseline.json")
+        c = alternate(cfg, "boundary")
+        self.assertEqual(c["profile_conditions"]["I_p"], cfg["profile_conditions"]["I_p"])
+        data, midpoint = forcing()
+        self.assertLess(midpoint, 1e-6)
+        for level in (1, 2):
+            t = time_grid(level)
+            for lo, hi, d in ((0.1, 0.3, data[0]), (0.3, 0.7, data[1])):
+                exact = (3 + 6 * t / 80) * (lo + (hi - lo) * t / 80)
+                matched = (3 + 7.5 * t / 80) * np.interp(t, times(), list(d.values()))
+                np.testing.assert_allclose(matched, exact, rtol=1e-14)
+        self.assertEqual(cfg["profile_conditions"]["n_e_right_bc"]["80"], 0.3)
+
+    def test_regime_replacement(self):
+        from four.expansion import batches, orders
+        from four.physical_data import ALL, EXTERNAL, TRAIN_EXTRA
+
+        self.assertFalse(set(TRAIN_EXTRA) & set(EXTERNAL))
+        self.assertEqual(len(set(ALL)), 10)
+        for seed in SEEDS:
+            q = orders(seed)
+            np.testing.assert_array_equal(q["origins"], plan(seed)["D"])
+            np.testing.assert_array_equal(q["point"], plan(seed)["point"])
+            np.testing.assert_array_equal(np.bincount(q["replaced"] + 1), [60, 12, 12, 12, 12, 12])
+            for i in range(5):
+                t = q["origins"][q["replaced"] == i, 1]
+                self.assertEqual(set(t // 10), set(range(8)))
+        a, b = batches(SEEDS[0], 150000, 170000, 128)
+        np.testing.assert_array_equal(a[:, :, :64], b[:, :, :64])
+        self.assertLess(a.max(), 150000)
+        self.assertGreaterEqual(b[:, :, 64:].min(), 150000)
+        self.assertLess(b.max(), 320000)
+
+    def test_fortran_mode_and_main_ion(self):
+        from four.probe_fortran import fluxes
+
+        z = dict(
+            mode=1,
+            rho=np.arange(26) / 25.0,
+            efi_GB=np.column_stack([np.ones(26), np.full(26, 100.0)]),
+            efe_GB=np.full(26, 2.0),
+            pfe_GB=np.full(26, -0.5),
+        )
+        np.testing.assert_array_equal(fluxes(z), np.tile([[1.0], [2.0], [-0.5]], (1, 17)))
+        with self.assertRaises(ValueError):
+            fluxes(dict(z, mode=2))
+
+    def test_update_covariances(self):
+        from four.audit import matrix
+
+        record = dict(full=np.eye(4), trunk=0.8 * np.eye(4), last=0.2 * np.eye(4))
+        self.assertEqual(matrix(record)["full_en"], 0)
+        with self.assertRaises(ValueError):
+            matrix(dict(record, last=2 * np.eye(4)))
+
+
 class Integration(unittest.TestCase):
     def test_nested_real_grids(self):
         coarse, fine = time_grid(1), time_grid(2)
