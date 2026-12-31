@@ -239,11 +239,19 @@ def check_point(old, base, net, catalogue, models, dest, archive):
             check(models[k], x, jnp.asarray(direction))
         )
         np.testing.assert_allclose(expected, out, rtol=1e-9, atol=1e-9)
-        np.testing.assert_array_equal(out[:, 0], before[:, 0])
+        # A zero correction is exactly zero. The fused JAX sum of mode
+        # outputs may round differently from the uncorrected expression.
+        equal = [0]
         if s["particle"] == "kr0":
-            np.testing.assert_array_equal(out[:, 2], before[:, 2])
+            np.testing.assert_array_equal(v, np.zeros_like(v))
+            np.testing.assert_array_equal(dv, np.zeros_like(dv))
+            equal.append(2)
         if s["heat"] == "zero":
-            np.testing.assert_array_equal(out[:, 1], before[:, 1])
+            np.testing.assert_array_equal(u, np.zeros_like(u))
+            np.testing.assert_array_equal(du, np.zeros_like(du))
+            equal.append(1)
+        np.testing.assert_array_equal(expected[:, equal], np.asarray(combine(ref))[:, equal])
+        np.testing.assert_allclose(out[:, equal], before[:, equal], rtol=1e-13, atol=1e-12)
         require(np.max(abs(a)) <= np.log(2.0) + 1e-12, "Heat multiplier bound")
         gaps = []
         for d, value, linear, want in [(h, u, du, a), (p, v, dv, b)]:
@@ -260,6 +268,7 @@ def check_point(old, base, net, catalogue, models, dest, archive):
                 model=k,
                 n=len(x),
                 max_flux=np.max(abs(out - expected)),
+                unmodified_abs=np.max(abs(out[:, equal] - before[:, equal])),
                 heat_jvp=gaps[0],
                 particle_jvp=gaps[1],
                 min_gain=np.exp(a.min()),

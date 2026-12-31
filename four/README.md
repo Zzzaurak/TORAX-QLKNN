@@ -186,8 +186,15 @@ run_torax_cpu python -m four.restarts "$p" "$f/tail_baseline"
 run_torax_cpu python -m four.restarts "$p" "$f/tail_new" --new "$f"
 for mw in 19 17 21 23
 do
-  sbatch --wait --cpus-per-task=17 four/job.slurm mpi python -m four.channels "$p" "$old_package/resolved.npz" \
-      "$build" "$f/exchange" --power "$mw" --cores 17
+  for n in 64 128
+  do
+    for cell in NN FF NF FN
+    do
+      sbatch --wait --cpus-per-task=17 four/job.slurm mpi python -m four.channels \
+        "$p" "$old_package/resolved.npz" "$build" "$f/exchange" \
+        --power "$mw" --cores 17 --counts "$n" --cells "$cell"
+    done
+  done
 done
 run_torax_cpu python -m four.channel_results "$f/exchange" "$p" \
     "$old_package/resolved.npz" "$f/channels"

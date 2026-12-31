@@ -836,5 +836,23 @@ class ElectronCorrection(unittest.TestCase):
         )
 
 
+class Interventions(unittest.TestCase):
+    def test_whole_volume_and_scoring_annulus_differ(self):
+        from four.channel_fine import adjacent
+
+        rho = (np.arange(25) + 0.5) * 0.04
+        vol = np.ones((41, 25))
+        a = np.full((129, 25, 3), 10.0)
+        b = np.full((257, 25, 3), 10.0)
+        a[64, 0, 0] = 11.0
+        a[-1, 10, 1] = 10.4
+        check = adjacent(a, b, rho, vol)
+        self.assertFalse(check["passes"])
+        self.assertAlmostEqual(check["peak"], 0.02)
+        self.assertAlmostEqual(check["when"], 79.0)
+        self.assertAlmostEqual(check["ti_max"], 0.0)
+        self.assertAlmostEqual(check["te_end"], 0.1)
+
+
 if __name__ == "__main__":
     unittest.main()
