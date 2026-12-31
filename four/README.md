@@ -401,3 +401,18 @@ python -m four.rank_stability "$f" "$f/ranking" --regimes \
 训练可以按单个顺序、单个策略分别申请算力。示例中 `python -m four.train "$p" "$f" --seed 20261412 --strategy pcgrad` 仅运行六种采样，相同目录内已完成的实验会复核后跳过。中断时读取最后写完的优化器、历史和优先级存档。保持单一写入者。选模前由 `four.freeze` 对全部 210 个组合统一复核。
 
 主实验评分 `four.evaluate` 和启动步长实验的 `four.startup_fit train` 接受可选的 `--max-new N`。前者按模型、后者按训练任务限制一次作业的新增数量。用相同目录再次运行即可继续。部分批次结束时只有逐项记录，最后一批才重新读取所有已完成项并生成总表或选择文件。不同机器的运行库及 MPI 计算历史可能不同，复算时请保留不同来源的目录与数值核验。
+
+## 同一时间范围的跨工况核对
+
+考虑到完整时间积分耗时较长，另提取各工况均已计算到的真实区间。该检查在看到早期网格差异之后新增。所有十个工况的共同前缀取 0 至 18 秒，在此之内单列所有粗细网格共同节点尚未出现 1% 差异的 0 至 4 秒。同时检查两级网格，不把缺失区间插值到 80 秒。0 秒只检查起始条件。前者有 9 个评分时刻，后者只有 2 个。
+
+```bash
+run_torax_cpu python -m four.portion "$ref" "$f/portion" --end 18
+run_torax_cpu python -m four.portion_results "$p" "$old_package/resolved.npz" \
+    "$f" "$f/portion" "$f/early_check" --end 18 --cut 4 18 \
+    --forecasts "$f"/{blind,boundary_prior,head_free}
+```
+
+`four.portion` 检查每段状态和通量的对应关系。每个评分时刻从 TORAX 全状态重建十维输入，复核可从实际谱输入直接对应的八列。相同状态上的局部预测与自由演化的剖面误差分开计算。若已验证主实验和扩充实验，可在评分时加 `--include main extra` 并补充相应自由预测目录。在 `--levels 2` 和指定 `--cases` 下也可独立核对细网格。没有另一档时，不会给出通过网格检查的标记。
+
+实际运行建议按计算资源分批放行。包括校验作业在内的后台任务共用额度，避免在共享机器上把所有独立复验同时提交。

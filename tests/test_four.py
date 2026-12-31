@@ -948,5 +948,40 @@ class RankLedger(unittest.TestCase):
                 replay_check(root, 4, 6)
 
 
+class CommonHorizon(unittest.TestCase):
+    def test_no_initial_frame_or_unobserved_tail(self):
+        from four.portion_results import accuracy, local_scores, weights
+
+        rho = (np.arange(25) + 0.5) / 25
+        vol = np.ones((3, 25))
+        w = weights(rho, vol)
+        target = np.zeros((3, 25, 3))
+        p = target.copy()
+        p[0] = 1.0e10
+        p[2, 6:22, 1] = 0.2
+        a = accuracy(p, target, w, np.ones(3))
+        self.assertAlmostEqual(a["te"], 0.2 / np.sqrt(2.0))
+        self.assertAlmostEqual(a["te_end"], 0.2)
+        self.assertAlmostEqual(a["score"], 0.2**2 / 6)
+        with self.assertRaises(ValueError):
+            accuracy(p[:1], target, w, np.ones(3))
+        scale = np.arange(1.0, 52.0).reshape(17, 3)
+        flux = np.tile(scale, (2, 1))
+        row = local_scores(np.zeros_like(flux), flux, scale)
+        self.assertAlmostEqual(row["loss"], np.arcsinh(1.0) ** 2)
+        self.assertEqual(row["rows"], 34)
+        with self.assertRaises(ValueError):
+            local_scores(flux[:-1], flux[:-1], scale)
+
+    def test_bad_regime_horizon(self):
+        from four.portion import identifier
+
+        self.assertEqual(identifier("circular", 2, 18), "circular-2-to-18")
+        with self.assertRaises(ValueError):
+            identifier("control", 2, 17)
+        with self.assertRaises(ValueError):
+            identifier("missing", 2, 80)
+
+
 if __name__ == "__main__":
     unittest.main()
