@@ -287,6 +287,20 @@ do
 done
 ```
 
+## 局部支路封装与验证
+
+```bash
+bundle="$TQ_ROOT/results/new-four/local-particle"
+run_torax_cpu python -m four.bundle_head "$p" "$old_package" "$f" "$bundle" export
+cp four/RUNTIME.zh-CN.md "$bundle/README.md"
+run_torax_cpu python "$bundle/particle_runtime.py"
+run_torax_cpu python -m four.bundle_head "$p" "$old_package" "$f" "$bundle" benchmark
+run_torax_cpu python -m four.bundle_head "$p" "$old_package" "$f" "$bundle" check
+run_torax_cpu python -m four.head_results "$f" "$f/head_report"
+```
+
+[加载和复验](RUNTIME.zh-CN.md)说明普通 NumPy 接口与 TORAX 接口的差异。局部支路的模型包只包含已经按 19 MW 锁定的一套候选和上轮控制。构建额外数据时，应在独立的空目录中操作。
+
 ## 如何理解样本数
 
 五个顺序共用预热参数，三个旧测试功率也来自相近的模拟条件。汇总时先逐功率计算 RMSE，再平均功率，最后平均配对顺序。比较表给出逐对差、胜出次数与删除一个顺序后的范围。对五对差枚举 32 个符号组合只用于描述敏感性，不能据此宣称对独立实验放电或更大参数域具有统计显著性。窗口起点、输出时刻和径向面均存在相关性。

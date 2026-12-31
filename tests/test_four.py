@@ -527,6 +527,9 @@ class Integration(unittest.TestCase):
         )
         x = np.stack([np.zeros(10), np.full(10, 100.0)])
         d = correction(x, p)
+        from four.particle_runtime import correction as standalone
+
+        np.testing.assert_array_equal(standalone(x, p), d)
         self.assertEqual(d.shape, (2, 1))
         self.assertAlmostEqual(d[0, 0], 0.15 / 2.1)
         self.assertEqual(d[1, 0], 0.0)
@@ -601,6 +604,44 @@ class Integration(unittest.TestCase):
         np.testing.assert_array_equal(check["centers"], ref["centers"])
         with self.assertRaises(ValueError):
             encode(xx[:2], y, modes, scales)
+
+    def test_recheck_pairs_hold_apart_the_initial_optimizer_order(self):
+        from four.head_results import METRICS, compare
+        from four.recheck_head import METHODS, SCOPE
+
+        labels = [f"A{i}{b}" for i in range(5) for b in ("base", "span", "reverse", "tail")]
+        labels += [
+            f"{k}{b}"
+            for k in ("D0", "D1", "D2", "D3", "D4", "full", "average", "eight")
+            for b in ("base", "tail")
+        ]
+        prior = []
+        new = []
+        for m in labels:
+            sample = dict.fromkeys(METRICS, "1.")
+            sample.update(complete="True", reliable="True")
+            if m == "A0tail":
+                sample["te_keV"] = "2."
+            for rule in METHODS:
+                for power in (19, 17, 21, 23):
+                    prior.append(dict(**sample, power=str(power), method=rule, tag=m))
+                for case in SCOPE:
+                    for grid in (1, 2):
+                        new.append(dict(**sample, case=case, method=rule, model=m, grid=grid))
+        table, pairs = compare(prior, new)
+        self.assertEqual(len(table), 1080)
+        x = next(
+            v
+            for v in pairs
+            if v["panel"] == "old"
+            and v["case"] == "test"
+            and v["metric"] == "te_keV"
+            and v["training"] == "A"
+            and v["challenger"] == "tail"
+            and v["control"] == "base"
+        )
+        self.assertAlmostEqual(x["difference"], 0.2)
+        self.assertAlmostEqual(x["other_delta"], 0.0)
 
     def test_density_contributions(self):
         y = np.ones((41, 25, 3))
