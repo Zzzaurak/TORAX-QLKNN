@@ -15,6 +15,35 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class PhysicalCross(unittest.TestCase):
+    def test_effects_average_only_the_matching_orders(self):
+        from four.design import SAMPLERS, STRATEGIES
+        from four.factor_windows import summarize
+
+        cell = {
+            (a, b, s): {"te": 10.0 + i + 0.5 * (a == "C") - 1.5 * (b == "pcgrad")}
+            for a in SAMPLERS
+            for b in STRATEGIES
+            for i, s in enumerate(SEEDS)
+        }
+        cells, compared = summarize(cell, ("te",))
+        self.assertEqual((len(cells), len(compared)), (42, 53))
+        table = {r["candidate"]: r for r in compared}
+        self.assertAlmostEqual(table["C"]["difference"], 0.5)
+        self.assertAlmostEqual(table["pcgrad"]["difference"], -1.5)
+        self.assertAlmostEqual(table["C-pcgrad"]["difference"], -1.0)
+        self.assertEqual(table["C-pcgrad"]["wins"], 5)
+        key = ("C", "pcgrad", SEEDS[2])
+        cell[key] = None
+        _, partial = summarize(cell, ("te",))
+        self.assertEqual(
+            {r["candidate"] for r in partial if not r["complete"]}, {"C", "pcgrad", "C-pcgrad"}
+        )
+        del cell[key]
+        with self.assertRaises(ValueError):
+            summarize(cell, ("te",))
+
+
 class Contributions(unittest.TestCase):
     def test_additivity_and_removing_one_frame_without_refitting(self):
         from four.contributions import breakdown
