@@ -816,6 +816,13 @@ class Integration(unittest.TestCase):
 
 
 class VerifiedIntervals(unittest.TestCase):
+    def test_conditional_scope_is_distinct_and_held_out(self):
+        from four.conditional_results import read_plans
+
+        for cases in ((), ("width",), ("current", "current")):
+            with self.subTest(cases=cases), self.assertRaises(ValueError):
+                read_plans(None, None, None, cases)
+
     def test_conditional_grid(self):
         from four import local_refine
         from four.conditional import grid, key, resolution

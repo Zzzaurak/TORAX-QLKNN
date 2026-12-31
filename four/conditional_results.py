@@ -16,7 +16,11 @@ from . import conditional_nn as nn
 from .freeze import dense_table
 
 
-def read_plans(old, base, predictions):
+def read_plans(old, base, predictions, cases=c.CASES):
+    require(
+        len(cases) == len(set(cases)) > 0 and set(cases) <= set(c.CASES),
+        "Expected distinct, prespecified conditional cases",
+    )
     groups = {}
     for name in nn.GROUPS:
         folder = predictions / name
@@ -25,7 +29,7 @@ def read_plans(old, base, predictions):
         catalog = nn.catalogue(old, base, name)
         expected = {
             nn.label(case, start, m, cap)
-            for case in c.CASES
+            for case in cases
             for start in c.STARTS
             for m in catalog
             for cap in nn.CAPS
@@ -36,7 +40,8 @@ def read_plans(old, base, predictions):
             and setup["group"] == name
             and tuple(setup["caps"]) == nn.CAPS
             and tuple(setup["starts"]) == c.STARTS
-            and tuple(setup["cases"]) == c.CASES
+            and tuple(setup["cases"]) == tuple(cases)
+            and set(done["starts"]) == {f"{case}_{t}" for case in cases for t in c.STARTS}
             and set(done["records"]) == expected
             and all(sha(ROOT / "four" / (k + ".py")) == h for k, h in setup["sources"].items()),
             "Forecast plan mismatch",
@@ -112,11 +117,15 @@ def pooled(rows):
 
 
 def run(args):
-    groups = read_plans(args.old, args.base, args.predictions)
+    groups = read_plans(args.old, args.base, args.predictions, args.cases)
+    seal(
+        args.dest / "scope.json",
+        dict(cases=args.cases, starts=c.STARTS, caps=nn.CAPS, groups=nn.GROUPS),
+    )
     windows = []
     rows = []
     qc = []
-    for case in c.CASES:
+    for case in args.cases:
         for start in c.STARTS:
             fine, truth = c.targets(args.reference, case, start)
             block = (
@@ -181,6 +190,7 @@ def run(args):
     seal(
         args.dest / "done.json",
         dict(
+            scope=sha(args.dest / "scope.json"),
             groups={k: sha(r[0] / "complete.json") for k, r in groups.items()},
             windows=len(windows),
             rows=len(rows),
@@ -206,6 +216,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for field in ("old", "base", "reference", "predictions", "checks", "dest"):
         cli.add_argument(field, type=Path)
+    cli.add_argument("--cases", nargs="+", choices=c.CASES, default=c.CASES)
     args = cli.parse_args()
     with exclusive(output(args.dest)):
         run(args)
