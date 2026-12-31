@@ -107,6 +107,31 @@ class Tasks(unittest.TestCase):
         )
 
 
+class ProjectedStep(unittest.TestCase):
+    def test_cone_projection(self):
+        from four.project import project
+
+        rng = np.random.default_rng(805)
+        for i in range(100):
+            g = rng.normal(size=(3, 9))
+            if i % 4 == 0:
+                g[0] = 0
+            if i % 7 == 0:
+                g[2] = -2 * g[1]
+            g *= np.array([1e4, 1, 1e-5])[:, None]
+            d = rng.normal(size=9)
+            alpha, ratio = project(g @ g.T, g @ d, np.linalg.norm(d))
+            final = d + alpha @ g
+            self.assertTrue(np.all(g @ final >= -1e-8))
+            self.assertGreaterEqual(alpha.min(), -1e-8)
+            np.testing.assert_allclose((g @ final) * alpha, 0.0, atol=1e-9)
+            self.assertAlmostEqual(ratio, np.linalg.norm(final) / np.linalg.norm(d), places=10)
+            self.assertAlmostEqual(final @ (d - final), 0.0, places=9)
+        alpha, r = project(np.eye(3), np.array([-2.0, 1.0, -1.0]), np.sqrt(6.0))
+        np.testing.assert_allclose(alpha, [2.0, 0.0, 1.0])
+        self.assertAlmostEqual(r, 1 / np.sqrt(6.0))
+
+
 class ScientificControls(unittest.TestCase):
     def test_validation_guard_and_tie_break(self):
         from four.freeze import choose
