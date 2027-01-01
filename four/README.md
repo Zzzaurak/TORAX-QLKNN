@@ -22,30 +22,41 @@ python tools/verify.py --release
 JAX_PLATFORMS=cpu python -m unittest discover -s tests
 ```
 
-需要前一轮的 `data`、`coarse`、`longfit`、`resolved`、前两个追加顺序的 `resolved_<种子>`，以及事后事件分析用的 `test/resolved`。主实验起点由 `paired_q1_e24.npz` 的 SHA-256 唯一指定，只读旧目录。所有 pickle 均须是仓库校验过的原始文件或自己生成的状态。不要加载来源不明的状态。计算集群上用 `sbatch` 提交耗时作业。示例中 `--wait` 用于显示先后关系，无依赖的 CPU 计算可以同时排队。
+需要前一轮的 `data`、`coarse`、`longfit`、`resolved`、前两个追加顺序的 `resolved_<种子>`，以及事后事件分析用的 `test/resolved`。主实验起点由 `paired_q1_e24.npz` 的 SHA-256 唯一指定，只读旧目录。所有 pickle 均须是仓库校验过的原始文件或自己生成的状态。不要加载来源不明的状态。计算集群上用 `sbatch` 提交耗时作业。
+
+共享机器上每次提交前检查当前分配、排队和显卡占用。下面的命令展示依赖关系，一次只运行已确认有余量的一组。当前实验在 256 个逻辑核上通常将项目总分配控制在 80 核以内，繁忙时继续减少，优先保留至少 48 核空闲。统计要包括在其他工作目录提交的同项目任务。显卡有人用或等候时暂缓提交，单卡分批串行运行。可随时用 `scontrol listpids 作业号` 配合 `taskset -pc 进程号` 核对实际子进程的亲和性。
+
+```bash
+sinfo -h -o '%C'
+squeue -h -o '%j %T %C %b'
+nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv
+nvidia-smi --query-compute-apps=pid,used_gpu_memory --format=csv
+```
 
 ## 窗口、任务梯度与选模
 
 ```bash
-run_torax_gpu() { sbatch --wait --gres=gpu:rtx4090:1 four/job.slurm gpu "$@"; }
+run_torax_gpu() { sbatch --wait --time=00:37:00 --gres=gpu:rtx4090:1 four/job.slurm gpu "$@"; }
 run_torax_cpu() { sbatch --wait four/job.slurm cpu "$@"; }
 run_torax_gpu python -m four.pilot "$p" "$f/pilot"
 run_torax_cpu python -m four.pilot "$p" "$f/pilot-cpu" --backend cpu
 run_torax_cpu python -m four.audit "$f/pilot" "$f/checks" --replica "$f/pilot-cpu"
-for seed in 20261210 20261311 20261412 20261513 20261614
-do
-  run_torax_gpu python -m four.train "$p" "$f" --seed "$seed"
-done
+# 示范一个短批次。六组采样、五个顺序均完成后再执行 freeze。
+seed=20261210
+run_torax_gpu python -m four.train "$p" "$f" --seed "$seed" --sampler A
 run_torax_cpu python -m four.freeze "$f" --check-state
-run_torax_gpu python -m four.evaluate "$f" --backend gpu
+run_torax_gpu python -m four.evaluate "$f" --backend gpu --max-new 48
 run_torax_cpu python -m four.evidence "$f" "$f/results"
 run_torax_cpu python -m four.sensitivity "$f" "$f/robustness"
 ```
 
+训练按顺序 `20261210 20261311 20261412 20261513 20261614` 与采样 `A B C D E U` 的组合分批执行，单批次可再用 `--strategy` 细分。用相同参数续跑评测，直到 `evaluation/done.json` 写入再进行后续分析。
+
 `train` 会校验前三个旧顺序。每个顺序跑 42 组，每组 120 次参数更新。只试跑时可以限定 `--sampler A --strategy mean --stop 1`，随后用相同配置继续。第 1 步和此后每 10 步写入一次优化器及抽样状态，首顺序 A 会比较续跑和直跑的下一步。不同主实验训练作业共用一把目录锁，请串行执行。验证选择在全部数据通过校验后写入 `selection/lock.json`。评测以完整功率为单位，失败的轨迹不按部分时长评分。
 
 ```bash
-run_torax_gpu python -m four.adam_control "$p" "$f"
+# 每个顺序先做 A B C，下一批再做 D E U。全部完成后执行 adam_test。
+run_torax_gpu python -m four.adam_control "$p" "$f" --seed "$seed" --sampler A B C
 run_torax_gpu python -m four.adam_test "$f" --backend gpu
 ```
 
@@ -210,6 +221,7 @@ run_torax_cpu python -m four.flux_test "$p" "$f" "$ref" "$f/flux_test"
 ```bash
 run_torax_cpu python -m four.restarts "$p" "$f/tail_baseline"
 run_torax_cpu python -m four.restarts "$p" "$f/tail_new" --new "$f"
+run_torax_cpu python -m four.restart_results "$f" "$f/tail_results"
 for mw in 19 17 21 23
 do
   for n in 64 128
@@ -523,6 +535,16 @@ run_torax_cpu python -m four.midpoint "$f"
 ```
 
 [中段加密](MIDPOINT.zh-CN.md)依赖 `four.joint_steps`，必须与之使用相同的 CPU 环境和控制组。此项旨在诊断时间步影响，不得根据这些旧测试功率重新选模。
+
+补充比较用[相邻几档步长与错开时段](TIME_SWEEP.zh-CN.md)检查峰值所在区间的敏感性。[固定步长组合](FIXED_GRID.zh-CN.md)则从 2 秒起对后续 78 秒使用同一上限，比较代价和表现。两项均在 `midpoint` 完成后执行。训练步长和 PCGrad 的进一步交叉复验见[加密训练](SHORT_PROJECTION.zh-CN.md)。
+
+```bash
+run_torax_cpu python -m four.time_sweep "$f"
+run_torax_cpu python -m four.sweep_results "$f" "$f/time_review"
+run_torax_cpu python -m four.fixed_grid "$f" run
+run_torax_cpu python -m four.fixed_grid "$f" report --dest "$f/fixed_summary"
+```
+
 
 有了中段加密结果，还可以运行[相邻步长与等长时段检查](TIME_SWEEP.zh-CN.md)。它复用原分组与同一后端，在相邻步长之间直接比较预测，并把相同长度的加密区间移到较晚时段作为对照。
 

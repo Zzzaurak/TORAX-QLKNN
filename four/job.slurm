@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#SBATCH --cpus-per-task=6
+#SBATCH --cpus-per-task=2
 #SBATCH --mem=28G
 #SBATCH --time=07:45:00
-#SBATCH --nice=200
-#SBATCH --job-name=torax4
+#SBATCH --nice=10000
+#SBATCH --job-name=q4manual
 #SBATCH --output=../logs/torax4-%j.log
 # From the repo root, pass cpu, gpu or mpi followed by a command and its arguments.
 set -euo pipefail
