@@ -604,3 +604,7 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 ### 在离线图册中比较单份模型
 
 给 `four.explorer` 添加 `--native-files`。要求四个 [原生模型复算目录](NATIVE_PROFILE.zh-CN.md) 均已生成，每个目录使用 19、17、21、23 MW 以及 64、128、256 三档启动步数，分别保存在 `$f/native_profile/{reference-20261210,primary,reference-average,primary-average}`。对应导出目录为 `$f/native_check/weights` 和 `$f/average_check/weights`。图册会根据文件与预测记录重新评分。若另有[单模型跨工况对照](PROFILE_CASES.zh-CN.md)的同一设备重跑版，可用 `--file-scores "$f/profile80"` 追加物理工况。保留全部十项和两级参考。图册不会在线调用求解器。
+
+### 单模型和扩充训练的独立审计
+
+可用 `python -m four.series_package "$f" "$scores" "$delivery/trajectory-audit"` 打包 [528 条预测与 24 份参考](SERIES.zh-CN.md)。`scores` 下需要 `profile80` 和 `transfer_step_summary`，分别是同设备三档步长的跨工况评分和扩充训练的两档加密复算。打包程序核对已保存的来源，并逐条重算 888 种评分组合。包内脚本只依赖 NumPy。包含模型输出的数值包只放入组内目录。
