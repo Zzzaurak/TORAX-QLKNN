@@ -65,3 +65,15 @@ python -m four.order_cases "$f" --observed "$f/portion80" --dest "$f/pool_report
 ```
 
 上述命令假设 `locked` 含两种固定启动，`locked_adaptive` 含另外两个控制器。如果 `locked` 已含四种规则就只传一次。输出的 `single` 是逐模型计分后平均，`profile` 是剖面先取平均再计分，`params` 是将逐层参数均值带入求解器后计分。两个均值网络并未参与混合训练或选模。
+
+## 空间与时间的共同影响
+
+从 20 和 22 秒的 Te 误差峰出发，额外检查评分区靠内的三个径向单元（ρ 为 0.26、0.30、0.34）。这里使用全部五个顺序和全部复验功率，每条轨迹均采用相同的六个位置。坐标在看过结果后确定。[分析脚本](spatial.py)只依赖 NumPy，输入为解压后的主实验复算包。
+
+```bash
+python four/spatial.py /path/to/outcomes /path/to/spatial
+```
+
+对各功率和顺序，令 A、D 分别为参考和主方案的 RMSE。w 是单元体积在该帧评分区域内归一化后再除以 40 得到的权重，a 和 d 为对应位置的有符号预测偏差。一个位置对净降幅的贡献为 w(a² − d²) / (A + D)。两者均为零时令其贡献为零。沿时间和半径求和正好等于 A − D，再平均功率和配对顺序。不同位置可以正负抵消。净降幅份额和正贡献份额需要分开。
+
+`cells.csv` 的 `marked` 指这六个位置，`individual.csv` 按功率和顺序分别记录。汇总表 `summary.csv` 的 `full` 保留全部数据。`drop_sites_by_frame` 仅在这两个时刻删除三个单元，每帧重新按体积归一化后依然给 1/40 权重。`drop_sites_global` 对剩余所有时空权重统一归一化。`drop_radii` 在全部 40 帧删除三个单元。`drop_times` 去掉 20 秒与 22 秒两帧。所有诊断保持轨迹、模型和评分输入不变。只有全量结果参与正式比较。
