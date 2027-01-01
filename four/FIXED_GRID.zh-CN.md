@@ -12,3 +12,15 @@ python -m four.fixed_grid "$f" report --dest "$f/fixed_summary"
 ```
 
 采用原 `joint_steps` 的双精度 CPU 环境，每次写入一条完整轨迹。第一条命令也可按 `--caps one` 和 `--caps half` 串行拆分，完成两组后再运行第二条。
+
+## 使用原版 TORAX 重算单个模型
+
+在不含训练时临时修改的环境中用同一份可信模型做三种上限的预测。上例的训练目录和其他模型文件均可省略。启动 `short` 的上限为 1/32 秒，`resolved` 为 1/8 秒。后续上限记录为 `two`、`one` 和 `half`。每份模型和每种启动方式使用独立输出目录。运行时仅读取匹配的初始状态与后处理量，最终轨迹的评分另用存档剖面。
+
+```bash
+export JAX_PLATFORMS=cpu JAX_ENABLE_X64=true
+python -m four.native_grid "$weights/primary.qlknn" "$f/native-grid-d" \
+    --powers 19 17 21 23 --startup short
+```
+
+`scores.csv` 中的 `te_keV` 为 40 帧的体积加权 RMSE，`dense_te` 对应较密的真实时间点。`calls` 计求解器调用，`inner` 与 `outer` 计内部求解工作。失败的轨迹会保留标志。补充核对预先限定为两套方案的第一个顺序及各自五个顺序的参数平均模型。原版与训练接口的重合预测只计一次。
