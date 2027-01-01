@@ -663,3 +663,5 @@ python "$out_full/audit_fit.py"
 图册支持两个额外的可选页面。在 `four.explorer` 中传入 `--matched-fit "$out_full"` 可逐项比较同一配对下的步长、预热和梯度方法。若再传入 `--response "$out/summary"`，可在两个 22 秒起点上切换权重、径向位置、参考等级和预测步长，核对升降功率后的响应。两项功能均只读取已有结果，完整运行所需证据见对应的实验说明。
 
 [加热响应的离线核验](RESPONSE_ARCHIVE.zh-CN.md)提供两种物理时间网格、全部模型的接受步和独立的 NumPy 计分程序。
+
+[三个训练功率的直线、二次插值与剖面分解](POWER_CONTROLS.zh-CN.md)把功率直线和输出校正作为同系列诊断单列。
