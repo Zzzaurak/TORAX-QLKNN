@@ -1,4 +1,4 @@
-"""Forecast only the two finer startup caps, reusing the matched 64-step control."""
+"""Forecast refined startup caps with a shared or a newly computed 64-step control."""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ CONTROLS = {
     "avgD": "pooled_grid",
 }
 CAPS = {STEPS[n]: dict(start=2 / n, cap=1.0) for n in (128, 256)}
+MATCHED = {STEPS[n]: dict(start=2 / n, cap=1.0) for n in STEPS}
 
 
 def models(base):
@@ -51,14 +52,14 @@ def models(base):
 
 
 def forecast(dest, key, case, method, binding, call, initial, w, scale):
-    require(method in CAPS, "Invalid refinement")
+    require(method in MATCHED, "Invalid refinement")
     name = file_label(case, key, method)
     record = dest / (name + ".json")
     data = record.with_suffix(".npz")
     meta = dict(case=case, key=key, scheme=method, binding=binding)
     if not record.exists():
         t = perf_counter()
-        raw = call(CAPS[method]["start"], CAPS[method]["cap"])
+        raw = call(MATCHED[method]["start"], MATCHED[method]["cap"])
         seconds = perf_counter() - t
         try:
             z = expand(initial, raw, w, scale)
@@ -80,7 +81,7 @@ def forecast(dest, key, case, method, binding, call, initial, w, scale):
     return name, sha(record)
 
 
-def run(base, reference, case, backend):
+def run(base, reference, case, backend, matched=False):
     import jax
 
     from qlk711.physics import session
@@ -89,7 +90,8 @@ def run(base, reference, case, backend):
     verify_inputs([cfg])
     scale = np.asarray(read(cfg)["scales"])
     catalog = models(base)
-    dest = output(base / "profile_cases" / case)
+    limits = MATCHED if matched else CAPS
+    dest = output(base / ("profile_matched" if matched else "profile_cases") / case)
     with exclusive(dest), session(dest, backend) as (o, net, env):
         sources = (
             "profile_cases",
@@ -106,7 +108,7 @@ def run(base, reference, case, backend):
             "boundary",
             "regimes",
         )
-        plan = setup(catalog, [case], CAPS, env, dest, sources)
+        plan = setup(catalog, [case], limits, env, dest, sources)
         step, pair, info = prepare(case, reference / (case + "-2"))
         initial = profiles(pair[0])
         geo = pair[0].geometry
@@ -125,7 +127,7 @@ def run(base, reference, case, backend):
                     solve(step, network, pair, np.float64(first), np.float64(later))
                 )
 
-            for method in CAPS:
+            for method in limits:
                 label, digest = forecast(dest, key, case, method, proof, call, initial, w, scale)
                 files[label] = digest
         seal(dest / "complete.json", dict(plan=plan, files=files, cases={case: proof}))
@@ -137,6 +139,7 @@ if __name__ == "__main__":
         cli.add_argument(key, type=Path)
     cli.add_argument("--case", choices=ALL, required=True)
     cli.add_argument("--backend", choices=("cpu", "gpu"), required=True)
+    cli.add_argument("--matched", action="store_true", help="Recompute all three caps together")
     args = cli.parse_args()
     with patch() if args.case == "boundary" else nullcontext():
-        run(args.base, args.reference, args.case, args.backend)
+        run(args.base, args.reference, args.case, args.backend, args.matched)

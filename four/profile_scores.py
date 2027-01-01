@@ -20,7 +20,7 @@ from .native_profile import STEPS
 from .physical_data import ALL
 from .portion import verified
 from .portion_results import accuracy, regime, weights
-from .profile_cases import CAPS, CONTROLS, DOC, models
+from .profile_cases import CAPS, CONTROLS, DOC, MATCHED, models
 from .regime_score import cases
 from .startup_shape import check
 from .startup_trace import MARKS, evaluate
@@ -32,21 +32,23 @@ DOCUMENTS = {
 }
 
 
-def bank(base, case, catalog, expected):
+def bank(base, case, catalog, expected, matched=False):
     records = {}
     control = None
     sources = {}
-    for folder, protocol in DOCUMENTS.items():
+    shards = {"profile_matched": DOC} if matched else DOCUMENTS
+    for folder, protocol in shards.items():
         root = base / folder / case
         plan = read(root / "plan.json")
         env = plan["env"]
         info = read(root / (case + ".json"))
-        fine = folder == "profile_cases"
+        fine = matched or folder == "profile_cases"
+        limits = MATCHED if matched else (CAPS if fine else METHODS)
         require(
             plan["cases"] == [case]
             and info["check"] == expected
             and info.pop("protocol") == sha(protocol)
-            and plan["rules"] == (CAPS if fine else METHODS),
+            and plan["rules"] == limits,
             "Different inputs or time steps",
         )
         del info["plan"]
@@ -138,7 +140,7 @@ def compare(results):
     return effects
 
 
-def report(base, reference, dest, names, end):
+def report(base, reference, dest, names, end, matched=False):
     require(len(names) == len(set(names)) > 0 and set(names) <= set(ALL), "Choose distinct cases")
     catalog = models(base)
     cfg = EX / "checks/training_windows.json"
@@ -155,7 +157,7 @@ def report(base, reference, dest, names, end):
         np.testing.assert_allclose(c["volume"], f["volume"][::2], rtol=1.0e-11)
         np.testing.assert_array_equal(c["rho"], f["rho"])
         err = discrepancy(c["y"], f["y"][::2], c["volume"])
-        trials, proof = bank(base, case, catalog, levels[1][1]["setup"])
+        trials, proof = bank(base, case, catalog, levels[1][1]["setup"], matched)
         source[case] = dict(cases=proof, references=[m["profiles"] for _, m in levels])
         info = dict(case=case, partition=regime(case))
         for (name, n), z in trials.items():
@@ -214,6 +216,7 @@ if __name__ == "__main__":
         cli.add_argument(name, type=Path)
     cli.add_argument("--cases", choices=ALL, nargs="+", default=ALL)
     cli.add_argument("--end", type=int, choices=(18, 80), required=True)
+    cli.add_argument("--matched", action="store_true", help="Use the three-cap rerun")
     args = cli.parse_args()
     with exclusive(output(args.dest)):
-        report(args.base, args.reference, args.dest, args.cases, args.end)
+        report(args.base, args.reference, args.dest, args.cases, args.end, args.matched)

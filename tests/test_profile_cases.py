@@ -52,7 +52,7 @@ class TestProfileCases(unittest.TestCase):
             raise AssertionError("Resubmitted")
 
         with TemporaryDirectory() as home, redirect_stdout(StringIO()):
-            for name in ["twice", "fourfold"]:
+            for name in ["uniform", "twice", "fourfold"]:
                 args = Path(home), "primary0", "control", name
                 tail = np.ones((25, 3)), np.ones(25) / 25, np.ones(3)
                 tag, digest = forecast(*args, "k", runner, *tail)
