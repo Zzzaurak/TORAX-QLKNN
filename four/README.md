@@ -665,3 +665,5 @@ python "$out_full/audit_fit.py"
 [加热响应的离线核验](RESPONSE_ARCHIVE.zh-CN.md)提供两种物理时间网格、全部模型的接受步和独立的 NumPy 计分程序。
 
 [三个训练功率的直线、二次插值与剖面分解](POWER_CONTROLS.zh-CN.md)把功率直线和输出校正作为同系列诊断单列。
+
+[训练容差的机理检查](SOLVER_TOLERANCE.zh-CN.md)使用已存档的 53 组参数，定位个别时间点没有变化的损失跳变。
