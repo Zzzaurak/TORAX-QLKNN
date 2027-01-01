@@ -8,7 +8,7 @@ from multistep.files import ROOT, load_arrays, read, sha
 from multistep.protocol import TRAIN, require
 from multistep.selection import validate_steps
 
-from . import audit
+from . import fit_history
 from .design import BUDGET, CAP, SEEDS, Arm
 from .transfer_test import check_trajectory
 
@@ -74,6 +74,7 @@ def configuration(binding, archive, cell, seed, env):
             k: sha(ROOT / "four" / (k + ".py"))
             for k in (
                 "fit_design",
+                "fit_history",
                 "matched_fit",
                 "two_interval",
                 "audit",
@@ -129,7 +130,7 @@ def evidence(folder, archive, cell, seed, env, design, saved):
             "Snapshot binding",
         )
     rows = read(folder / "history.json")
-    metrics = audit.history(
+    metrics = fit_history.history(
         pilot, Arm("D", cell[2], seed), schedules[seed], rows, cap=cfg["cap"]
     )
     accepted = sum(verify_steps(r, cell[0]) for r in rows)

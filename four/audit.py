@@ -54,10 +54,10 @@ def matrix(record):
     return mag
 
 
-def origin(row, *, cap=CAP):
+def origin(row):
     t0 = row["start"]
     require(row["power"] in TRAIN and t0 in range(0, 78, 2), "Invalid training origin")
-    validate_steps(row["steps"], [t0 + 2, t0 + 4], cap)
+    validate_steps(row["steps"], [t0 + 2, t0 + 4], CAP)
     s = row["steps"]
     require(np.isclose(np.mean(row["loss"]), row["objective"], rtol=1e-11, atol=1e-16), "Objective")
     return dict(
@@ -200,7 +200,7 @@ def design(base):
     return pilot, binding, sequences
 
 
-def history(pilot, arm, sched, rows, *, cap=CAP):
+def history(pilot, arm, sched, rows):
     require(len(rows) == BUDGET, "Incomplete run")
     current = initial()
     priority = np.array(pilot["priority"])
@@ -248,7 +248,7 @@ def history(pilot, arm, sched, rows, *, cap=CAP):
                 prior=v["prior"],
                 norm=v["norm"],
                 delta=v["delta_norm"],
-                **origin(v, cap=cap),
+                **origin(v),
                 **derived,
             )
         )
