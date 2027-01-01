@@ -150,6 +150,18 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 }
 
 #respChart svg{cursor:crosshair}
+#respRows button.btnline{padding-left:10px}
+@media(min-width:1100px){
+  #tabs:has(#responseTab:not([hidden])){justify-content:space-between;gap:2px}
+  #tabs:has(#responseTab:not([hidden])) button{padding-inline:6px}
+}
+@media(min-width:740px) and (max-width:1099px){
+  #tabs:has(#responseTab:not([hidden])){display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  #tabs:has(#responseTab:not([hidden])) button{padding-inline:3px;font-size:14px}
+}
+@media(min-width:491px) and (max-width:739px){
+  #tabs:has(#responseTab:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -1051,9 +1063,9 @@ function renderFit(){
    const rows=a.map((v,i)=>[false,'顺序 '+(i+1),val(v),val(b[i]),fitPct(fitDifference(v,b[i]))]);
    const full=a.every(Number.isFinite)&&b.every(Number.isFinite);
    table('fitDetails',['顺序','所选 / '+unit,'配对 / '+unit,'变化'],rows);
-   $('fitWins').textContent=full?'五个训练顺序中有 '+a.filter((v,i)=>v<b[i]).length+' 个的'+field+'较低。五份参数平均后独立求解，变化为 '+fitPct(fitDifference(lookup(selectedFit).native?.[m],lookup(peer).native?.[m]))+'。':'有未完成的预测，未取部分均值。';
+   $('fitWins').textContent=full?'五个顺序中有 '+a.filter((v,i)=>v<b[i]).length+' 个顺序的 '+field+' 较低。平均参数后用原生模型独立求解，变化为 '+fitPct(fitDifference(lookup(selectedFit).native?.[m],lookup(peer).native?.[m]))+'。':'有未完成的预测，未取部分均值。';
  }
- $('fitHelp').textContent='解压 matched-fit.zip，取用 '+d.labels[selectedFit]+'.qlknn。代码需从相应仓库的根目录运行，输出另建目录。';
+ $('fitHelp').textContent=physical?'工况复算需要组内训练目录与物理初态。下方命令用训练接口复算八份模型。':'解压 matched-fit.zip，取用 '+d.labels[selectedFit]+'.qlknn。从代码仓库根目录运行，输出另建目录。';
  $('fitCommand').textContent=physical?'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.fit_forecast "$study" --case '+c+' --reference "$f/revised" --backend cpu':
   'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.native_profile ../matched-fit/weights/'+d.labels[selectedFit]+'.qlknn ../run-'+d.labels[selectedFit]+'-'+c+' --powers '+(c==='test'?'17 21 23':c)+' --steps 128 --backend cpu';
 }
