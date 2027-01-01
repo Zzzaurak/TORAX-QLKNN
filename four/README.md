@@ -614,3 +614,13 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 ### 对照输出校正
 
 完成[训练功率校正](PROFILE_OFFSET.zh-CN.md)后，可在 `--native-files` 后增加 `--offset-scores "$work/offset-old"`。如已加入物理工况，改为同时传入 `--file-scores "$work/profile80" --offset-scores "$work/offset-all"`。在“单模型复算”中选择 128 步列，可对照校正前后的 Te、Ti、ne。功率扫描能切换评分参考，也可去掉第 2、20、22 秒重算 Te。新工况仅检查从旧 20 MW 迁移的固定修正。所有校正只作用于输出剖面。
+
+从一条已成功的原生预测得到校正剖面时，下面的 `bundle` 是压缩包解压目录，`work` 是仓库外的输出目录。通过 [四模型复算](NATIVE_PROFILE.zh-CN.md) 生成 128 步启动的预测后，在仓库根目录运行。
+
+```bash
+python -m four.apply_offset "$bundle/averages/reference-average.qlknn" \
+  "$work/avgA-19" "$bundle/profile-offset/anchors/avgA.npz" \
+  "$work/corrected-19.npz" --power 19
+```
+
+该程序验证模型、积分、已完成的预测和评分单元。计算校正时只读已有的原生输出和三个训练功率的校正文件，不调用求解器。新 NPZ 中 `raw`、`linear`、`offset20`、`residual`、`shrink` 均为 41 × 16 × 3。最后一维依次为 Ti、Te、ne，单位 keV、keV、10¹⁹ m⁻³。初始帧保持原值。输出文件须为新路径。四种模型代号和文件名见[逐时数据说明](SERIES.zh-CN.md)。
