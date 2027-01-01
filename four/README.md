@@ -6,7 +6,7 @@
 
 [数据核对与公开库比较](DATA.zh-CN.md)区分了原项目 10D 近邻样本、7_11 初始化和 2.8.7 耦合轨迹，列出旧数据的温度梯度覆盖范围。
 
-沿用 Linux x86_64、Python 3.13、TORAX 2.0.0 和 fusion_surrogates 0.4.8 的训练环境，GPU 为单卡 RTX 4090。版本由 `multistep.runtime` 对照归档锁文件检查。训练运行时只改临时复制的 TORAX 包。原生时间步实验在独立进程读入未经修改的 TORAX。NumPy 复核和训练均启用 Python 断言，训练及推理启用 JAX 双精度。
+沿用 Linux x86_64、Python 3.13、TORAX 2.0.0 和 fusion_surrogates 0.4.8 的训练环境。主实验使用单卡 RTX 4090 和 CPU 分批运行。补充的固定步长复验还使用了笔记本 RTX 4060。版本由 `multistep.runtime` 对照归档锁文件检查。训练运行时只改临时复制的 TORAX 包。原生时间步实验在独立进程读入未经修改的 TORAX。NumPy 复核和训练均启用 Python 断言，训练及推理启用 JAX 双精度。
 
 ```bash
 set -e
@@ -545,8 +545,9 @@ run_torax_cpu python -m four.fixed_grid "$f" run
 run_torax_cpu python -m four.fixed_grid "$f" report --dest "$f/fixed_summary"
 ```
 
+[单一参数平均模型的后段步长核对](POOLED_GRID.zh-CN.md)使用相同的十个物理设置，把平均参数后的一次求解与五条预测先平均剖面进行比较。
 
-有了中段加密结果，还可以运行[相邻步长与等长时段检查](TIME_SWEEP.zh-CN.md)。它复用原分组与同一后端，在相邻步长之间直接比较预测，并把相同长度的加密区间移到较晚时段作为对照。
+[相同启动步数的比较](STARTUP_SHAPE.zh-CN.md)在后段上限 1 秒时对照均布、前密、后密三种时序，额外检查均布步数加倍和四倍。在十个设置的固定上限和全交叉结果完成后，可[对照相同代码在两台机器上的步长、迭代与耗时](DEVICE_PATHS.zh-CN.md)。
 
 `four.explorer` 根据现有数值生成单个离线页面，保留 42 种配方每个功率和时刻的真实复验结果。第一个路径为主实验根目录，随后分别是证据表、两步和预热的积分统计、事件扫描和输出目录。最后两项可选数据依赖完整的参数位移检查与粒子支路结果。每个 `--panel` 传入一个已由 `four.portion_tables` 汇总至其 `summary` 子目录的评分目录，以及相应物理数据的目录。不同时间区间可以来自不同的数值包。
 
