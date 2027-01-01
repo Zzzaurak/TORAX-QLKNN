@@ -594,3 +594,5 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 `fits.csv` 列出权重与训练损失的最大绝对差，以及两步内部接受步数不同的更新次数。`eval.csv` 逐项保留训练与推理的启动设置、功率、两端 RMSE、完整性及预测值最大相对差。已完成的等权 GPU 数据仍可按原协议复算。
 
 [在 CPU 或 GPU 上直接载入原生权重](NATIVE_PROFILE.zh-CN.md)说明如何用一份文件复算 80 秒，并检查启动步长和后段上限。
+
+[启动阶段的密集评分](STARTUP_TRACE.zh-CN.md)核对稀疏输出时刻、实际共同节点和时间积分是否给出相同判断。
