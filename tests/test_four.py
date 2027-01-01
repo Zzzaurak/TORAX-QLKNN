@@ -15,6 +15,44 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class OrderDispersion(unittest.TestCase):
+    def test_subsets_act_on_profiles_before_rmse(self):
+        from four.order_spread import subset_errors
+
+        # Each ±2 member has RMSE 2, each ±1 member has RMSE 1.
+        r = np.repeat(np.arange(-2, 3, dtype=float)[:, None, None, None], 3, axis=3)
+        groups, center, variance = subset_errors(r, [[1.0]])
+        self.assertEqual([len(subsets) for subsets, _ in groups], [5, 10, 10, 5, 1])
+        np.testing.assert_array_equal(center, 0.0)
+        np.testing.assert_array_equal(variance, 2.0)
+        np.testing.assert_allclose(groups[0][1].mean(axis=0), 1.2)
+        np.testing.assert_allclose(groups[1][1][0], 1.5)
+        np.testing.assert_array_equal(groups[-1][1], 0.0)
+
+    def test_unequal_volumes_and_time_means(self):
+        from four.order_spread import subset_errors
+
+        x = np.zeros((5, 2, 3, 3))
+        x[:, 0, 2, 1] = 7.0
+        x[:, 1, 1, 1] = np.arange(5)
+        w = np.array([[0.5, 0.5, 0.0], [0.6, 0.4, 0.0]])
+        groups, center, variance = subset_errors(x, w)
+        np.testing.assert_allclose(center[:, 1], [0, 1.6])
+        np.testing.assert_allclose(variance[:, 1], [0, 0.8])
+        np.testing.assert_allclose(groups[-1][1][0, 1], np.sqrt(0.8))
+        np.testing.assert_allclose(
+            groups[1][1][:, 1] ** 2,
+            [0.2 * ((i + j) / 2) ** 2 for i in range(5) for j in range(i + 1, 5)],
+        )
+        with self.assertRaises(ValueError):
+            subset_errors(x[:4], w)
+        with self.assertRaises(ValueError):
+            subset_errors(x, 1 - w)
+        x[0, 0, 0, 2] = np.nan
+        with self.assertRaises(ValueError):
+            subset_errors(x, w)
+
+
 class DensityEnd(unittest.TestCase):
     def test_shorter_horizon_is_scored_on_each_series(self):
         from four.endpoints import endpoints

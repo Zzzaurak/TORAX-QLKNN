@@ -1,7 +1,7 @@
 """Keep predictions frozen and exchange only the reference grid for the old power scan.
 
 Also expose every per-frame error, including the influence of the known outlier, and
-the average prediction across orders as a separately labeled descriptive statistic.
+the average of per-order scores. Use four.order_spread to score averaged profiles.
 """
 
 from __future__ import annotations

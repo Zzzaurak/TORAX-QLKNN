@@ -37,3 +37,16 @@ python -m four.replay "$f/averages/reference-average.qlknn" "$f/average_referenc
 python -m four.replay "$f/averages/primary-average.qlknn" "$f/average_primary" \
   --powers 19 17 21 23 --rules resolved short speed4 double3
 ```
+
+## 从平均剖面与训练顺序的差异拆分误差
+
+观察到 21 MW 与 23 MW 在少数训练顺序中出现大幅温度误差后，增加以下事后诊断。权重、训练顺序和 19 MW 选择均不改变。单个模型独立推进 80 秒，随后才在相同输出时刻按成员等权平均剖面。对 1 至 5 个模型的所有 31 个非空子集都计算误差。各功率固定同一组成员，逐功率先开方，再平均三个功率。每种规模同时给出所有组合的平均、最小和最大值。这里的最小值不能用于选择测试模型。
+
+对固定功率和时刻，将第 i 次预测记为 xᵢ，参考为 y，平均预测为 m，范数按体积加权。五次单模型的平均平方误差正好等于 ‖m − y‖² 加上五次 ‖xᵢ − m‖² 的均值 V。对大小为 k 的全部子集平均相应的平方误差，第二项缩小为 (5 − k) V / (4k)。程序在每个时刻核对这两个恒等式。平均 RMSE 的变化另算，不能直接用平方误差下降比例替代。按组合遍历后平均误差下降也有范数凸性的影响。
+
+```bash
+python -m four.order_spread "$f" "$f/spread"
+python -m four.order_spread "$f" "$f/spread_steps" --joint
+```
+
+第一条使用主评估中所有固定预算方案，另含不同更新数的主方案与对照（如有）。第二条用 `four.joint_steps` 的两种权重和四种积分规则。细参考与基础参考均检查。输出平均剖面可以用来研究顺序波动，需要运行多条模拟。参数平均只需一次模拟，且混合发生在非线性求解之前。两种平均的效果分别报告。
