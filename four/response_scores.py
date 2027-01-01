@@ -167,6 +167,7 @@ def run(base, study, root, dest):
         dest / "proof.json",
         {
             "inputs": proof,
+            "models": {k: item[1]["sha256"] for k, item in catalogue.items()},
             "protocol": sha(DOC),
             "code": sha(Path(__file__)),
             "ranks": ranks.pop(),

@@ -13,6 +13,7 @@ from multistep.files import load_arrays, output, read, sha, write, writer
 from multistep.metrics import UNITS
 from multistep.protocol import TEST, require
 
+from . import view_fit
 from .contributions import breakdown
 from .design import BUDGET, SAMPLERS, SEEDS, STRATEGIES
 from .evaluate import row_key
@@ -390,6 +391,8 @@ def run(args):
         args.base, args.offset_scores, args.file_scores, data["native"], table
     )
     data["transfer"] = transfer_contents(args.base, args.transfer_averages, data["native"])
+    data["fit"] = view_fit.training(args.matched_fit)
+    data["response"] = view_fit.forced(args.base, args.matched_fit, args.response)
     template = Path(__file__).with_name("explorer.html").read_text(encoding="utf-8")
     require(template.count("EXPERIMENT_DATA_HERE") == 1, "Bad viewer template")
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -409,11 +412,14 @@ def run(args):
                     "view_native.py",
                     "view_offset.py",
                     "view_transfer.py",
+                    "view_fit.py",
                 )
             },
             output=sha(args.dest / "explore.html"),
             native=data["native"]["receipts"] if data["native"] else None,
             offsets=data["offsets"]["receipt"] if data["offsets"] else None,
+            fit=data["fit"]["receipt"] if data["fit"] else None,
+            response=data["response"]["receipt"] if data["response"] else None,
             transfer=data["transfer"]["receipt"] if data["transfer"] else None,
             selection=evidence["lock"],
             evaluation=evidence["evaluation"],
@@ -432,6 +438,8 @@ if __name__ == "__main__":
     cli.add_argument("--file-scores", type=Path)
     cli.add_argument("--offset-scores", type=Path)
     cli.add_argument("--transfer-averages", type=Path)
+    cli.add_argument("--matched-fit", type=Path)
+    cli.add_argument("--response", type=Path)
     cli.add_argument("--post", type=Path)
     cli.add_argument("--particles", type=Path)
     cli.add_argument("--cross", type=Path, action="append", default=[])

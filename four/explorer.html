@@ -117,6 +117,39 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
  #transferMatrix button{font-size:13px}
  .effectLine{grid-template-columns:90px 1fr 65px;min-height:35px;font-size:12px}
 }
+
+#jointFit table,#response table{table-layout:fixed}
+:is(#jointFit,#response) :is(td,th){white-space:normal;overflow-wrap:anywhere;padding:9px 6px}
+#fitGridValues{margin-top:10px}
+#fitGridValues :is(td,th){text-align:center}
+#fitGridValues th:first-child,#respRows th:first-child,#respRows td:first-child{text-align:left;color:var(--ink);width:36%}
+#fitGridValues td{padding:3px}
+#fitGridValues button{width:100%;border:2px solid transparent;border-radius:5px;padding:7px 1px;font-weight:600}
+#fitGridValues button[aria-pressed=true]{border-color:var(--a);color:var(--a);background:var(--wash)}
+#fitGridValues button.peer{border-color:var(--b);border-style:dashed;background:var(--tint);color:var(--b)}
+#fitCommand{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);font-size:13px;padding:12px}
+#jointFit summary{cursor:pointer;font-weight:600}
+#respScores :is(th:first-child,td:first-child){width:68%}
+#respRows button{min-height:34px;font-size:inherit;text-align:left;overflow-wrap:anywhere;padding:3px}
+#respRows tr.active button{font-weight:700;color:var(--a)}
+#respPoint{min-width:37px}
+@media(max-width:610px){
+ :is(#jointFit,#response) :is(td,th){font-size:12px;padding:8px 2px}
+ :is(#jointFit,#response) .inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ :is(#jointFit,#response) .inputs label{min-width:0}
+ #response label:last-child,#jointFit label:has(#fitHow){grid-column:1/-1}
+ #fitGridValues button{font-size:12px}
+ #respRows button{min-height:44px}
+}
+@media(max-width:394px){
+ :is(#jointFit,#response) .sheet{padding:12px 9px}
+ #fitDetails th:first-child,#fitDetails td:first-child{width:18%}
+ #respRows th:first-child,#respRows td:first-child{width:30%}
+ #fitGridValues th:first-child{width:32%}
+ #fitBars .effectLine{grid-template-columns:90px 1fr 71px;font-size:12px}
+}
+
+#respChart svg{cursor:crosshair}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -133,6 +166,8 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="combined" id="mixTab" aria-pressed="false" hidden>补充　步长与训练</button>
 <button data-for="native" id="fileTab" aria-pressed="false" hidden>单模型复算</button>
 <button data-for="transfer" id="transferTab" aria-pressed="false" hidden>扩充训练</button>
+<button data-for="jointFit" id="fitTab" aria-pressed="false" hidden>三因素交叉</button>
+<button data-for="response" id="responseTab" aria-pressed="false" hidden>加热响应</button>
 </nav>
 <section id="trajectory">
 <div class="inputs">
@@ -340,6 +375,54 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <details class="sheet pad"><summary>复算这份平均权重</summary>
 <p id="transferHow"></p><pre id="transferCmd"></pre>
 </details>
+</section>
+<section id="jointFit" hidden>
+<div class="inputs">
+<label>功率或物理设置<select id="fitCase"></select></label>
+<label>评分参考<select id="fitGrid"><option value="2">细网格</option><option value="1">基础网格</option></select></label>
+<label id="fitLength" hidden>评分范围<select id="fitEnd"><option value="4">前 4 秒</option><option value="80">80 秒</option></select></label>
+<label>如何汇总<select id="fitHow"><option value="native">参数平均，原生运行</option><option value="individual">五个顺序分别评分</option><option value="mean">参数平均，训练接口</option></select></label>
+<label>比较指标<select id="fitMetric"></select></label>
+<label>配对时只改<select id="fitChange"><option value="0">训练步长</option><option value="1">通量预热</option><option value="2">梯度方法</option></select></label>
+</div>
+<div class="band" id="fitRead" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet">
+<h2>三种训练选择，八个组合</h2>
+<p>实线为所选组合，虚线为只改变一项的配对。所有预测都用 1/64 秒启动，第 2 秒后上限 1 秒。</p>
+<div id="fitGridValues"></div>
+<p>原步长训练的前后上限是 1/8 和 2 秒。匹配训练采用与预测相同的上限。均用相同的 D 分层窗口和 120 次更新。</p>
+</article>
+<article class="sheet">
+<h2 id="fitPlotTitle"></h2><p id="fitPair"></p><div id="fitBars"></div><p id="fitBarNote"></p>
+</article>
+</div>
+<article class="sheet pad" id="fitMembers">
+<h2>同一组训练顺序，逐对比较</h2>
+<p>逐个网络独立运行。参数平均后只求解一次，两种分数可以不同。</p>
+<div id="fitDetails"></div><p id="fitWins"></p>
+</article>
+<details class="sheet pad"><summary>取用所选的平均模型</summary><p id="fitHelp"></p><pre id="fitCommand"></pre></details>
+</section>
+<section id="response" hidden>
+<div class="inputs">
+<label>第 22 秒状态<select id="respCase"><option value="control">原电流爬升</option><option value="current">慢电流爬升</option></select></label>
+<label>预测步长上限<select id="respCap"><option value="0">1 秒</option><option value="1">1/8 秒</option><option value="2">1/32 秒</option></select></label>
+<label>参考网格<select id="respLevel"><option value="1">L8 · 256 步</option><option value="0">L4 · 128 步</option></select></label>
+<label>物理量<select id="respField"><option value="1">电子温度</option><option value="0">离子温度</option><option value="2">电子密度</option></select></label>
+<label>预测网络<select id="respModel"></select></label>
+</div>
+<div id="respRead" class="band" aria-live="polite"></div>
+<div class="group">
+<article class="sheet"><h2 id="respTitle"></h2>
+<p>同一初态分别从 20 MW 线性升到 24 MW 和降到 16 MW。曲线为升功率末态减降功率末态，底色标出评分区间。</p>
+<div class="legend" id="respLegend"></div><div class="chart" id="respChart"></div>
+<div class="scrub"><label for="respRadius">归一化半径</label><input id="respRadius" type="range" min="0" max="24" value="12"><output id="respPoint" for="respRadius"></output></div><p id="respValues"></p></article>
+<article class="sheet"><h2>分开看绝对误差与响应误差</h2>
+<div id="respScores"></div><p id="respLimits"></p></article>
+</div>
+<article class="sheet pad"><h2 id="respCompareTitle"></h2><p>每种训练方法都采用五个顺序平均后的一份权重。点击网络名可以切换上方曲线。这里评价给定初态后两秒内的变化。</p>
+<div id="respRows"></div></article>
 </section>
 </main>
 <footer>TORAX 2.0.0　·　QLKNN 7_11　·　物理量单位为 keV 和 10¹⁹ m⁻³　·　所有误差均越小越好</footer>
@@ -904,7 +987,129 @@ function showTransfer(){
  $('transferCmd').textContent='JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.'+(legacy?'native_profile ../transfer-averages/weights/'+model+'.qlknn ../check-'+model+'-'+c+'-'+n+' --powers '+(c==='test'?'17 21 23':c)+' --steps '+n+' --backend cpu':'transfer_average "$f" --case '+c);
 }
 prepareTransfer();
+let selectedFit=4,archiveMode='native';
+const fitTitles=['原步长 · 旧通量','原步长 · 混合通量','匹配 · 旧通量','匹配 · 混合通量'];
+const fitTitle=i=>fitTitles[Math.floor(i/2)]+' · '+(i%2?'PCGrad':'等权');
+const fitDifference=(a,b)=>Number.isFinite(a)&&b>0?100*(a/b-1):null;
+const fitPct=d=>Number.isFinite(d)?(d>0?'+':'')+fmt(d,2)+'%':'—';
+const legacyNames=[['19','19 MW 验证'],['17','17 MW'],['21','21 MW'],['23','23 MW'],['test','三功率均值']];
+function prepareFit(){
+ const d=D.fit;
+ if(!d)return;
+ $('fitTab').hidden=false;
+ const picker=$('fitCase');
+ for(const [k,v] of [...legacyNames,...Object.entries(C)])if(d.values[k+'/2/80'])picker.add(new Option(v,k));
+ picker.value='test';
+ choose('fitMetric',Object.fromEntries(singleTags.map((v,i)=>[i,v])),0);
+}
+function renderFit(){
+ const d=D.fit, c=$('fitCase').value, level=$('fitGrid').value;
+ const physical=Object.hasOwn(C,c),how=$('fitHow');
+ if(physical&&!how.disabled){archiveMode=how.value;how.value='mean'}
+ if(!physical&&how.disabled)how.value=archiveMode;
+ how.disabled=physical;$('fitLength').hidden=!physical;$('fitMembers').hidden=physical;
+ const end=physical?+$('fitEnd').value:80;
+ const peer=selectedFit^[4,2,1][+$('fitChange').value];
+ const m=+$('fitMetric').value,field=singleTags[m],unit=['keV','keV','keV','10¹⁹ m⁻³','次','次'][m];
+ const lookup=(k,pos=c)=>d.values[pos+'/'+level+'/'+end][k];
+ const get=(k,pos=c)=>lookup(k,pos)[how.value]?.[m];
+ const val=v=>fmt(v,m<4?6:1);
+ const change=pos=>fitDifference(get(selectedFit,pos),get(peer,pos));
+ const focus=fitTitle(selectedFit),compare=fitTitle(peer);
+ const guard=physical?'参考网格差异峰值 '+fmt(100*d.peaks[c+'/'+end],2)+'%，'+(d.peaks[c+'/'+end]<.01?'低于 1%。':'已超限，只用于敏感性检查。'):
+   '19 MW 用于验证，17、21 和 23 MW 已多次查看。';
+ $('fitRead').textContent=focus+'，'+field+' '+val(get(selectedFit))+' '+unit+'，相对配对 '+fitPct(change(c))+'。'+guard;
+ const grid=document.createElement('table');
+ grid.createTHead().insertRow().innerHTML='<th>步长与预热</th><th scope="col">等权</th><th scope="col">PCGrad</th>';
+ const body=grid.createTBody();
+ fitTitles.forEach((label,i)=>{
+   let tr=body.insertRow(),title=document.createElement('th');title.textContent=label;title.scope='row';tr.append(title);
+   for(let j=0;j<2;j++){
+     const k=2*i+j,v=val(get(k)),b=btn(v,k,selectedFit,id=>{selectedFit=id;renderFit();$('fitGridValues').querySelector('[aria-pressed=true]').focus({preventScroll:true})},k===peer?'peer':'');
+     b.setAttribute('aria-label',fitTitle(k)+'，'+field+' '+v+' '+unit);b.dataset.fit=k;
+     tr.insertCell().append(b);
+   }
+ });
+ $('fitGridValues').replaceChildren(grid);
+ $('fitPlotTitle').textContent=field+' 的相对变化';
+ $('fitPair').textContent=focus+' 相对 '+compare;
+ const source=physical?Object.entries(C):legacyNames;
+ const values=source.map(([pos,title])=>[pos,title,change(pos)]);
+ const span=Math.max(1.e-12,...values.map(q=>Math.abs(q[2]??0)));
+ const host=$('fitBars');host.replaceChildren();
+ for(const [pos,label,v] of values){
+   const row=document.createElement('div');row.className='effectLine'+(c===pos?' picked':'');
+   const left=document.createElement('span'),axis=document.createElement('span'),right=document.createElement('span'),bar=document.createElement('b');
+   left.textContent=label;right.textContent=fitPct(v);
+   axis.className='effectBar';axis.setAttribute('aria-hidden','true');
+   const size=(Math.abs(v??0)/span)*48;bar.style.width=size+'%';bar.style.left=(v<0?50-size:50)+'%';bar.style.background=tone(v<0?'good':'bad');
+   axis.append(bar);row.append(left,axis,right);host.append(row);
+ }
+ $('fitBarNote').textContent='负值表示所选组合更低。'+(physical?'各工况都用同一参考等级与时段。':'三功率均值先逐项评分，再对功率等权平均。');
+ if(!physical){
+   const a=lookup(selectedFit).members.map(x=>x?.[m]),b=lookup(peer).members.map(x=>x?.[m]);
+   const rows=a.map((v,i)=>[false,'顺序 '+(i+1),val(v),val(b[i]),fitPct(fitDifference(v,b[i]))]);
+   const full=a.every(Number.isFinite)&&b.every(Number.isFinite);
+   table('fitDetails',['顺序','所选 / '+unit,'配对 / '+unit,'变化'],rows);
+   $('fitWins').textContent=full?'五个训练顺序中有 '+a.filter((v,i)=>v<b[i]).length+' 个的'+field+'较低。五份参数平均后独立求解，变化为 '+fitPct(fitDifference(lookup(selectedFit).native?.[m],lookup(peer).native?.[m]))+'。':'有未完成的预测，未取部分均值。';
+ }
+ $('fitHelp').textContent='解压 matched-fit.zip，取用 '+d.labels[selectedFit]+'.qlknn。代码需从相应仓库的根目录运行，输出另建目录。';
+ $('fitCommand').textContent=physical?'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.fit_forecast "$study" --case '+c+' --reference "$f/revised" --backend cpu':
+  'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.native_profile ../matched-fit/weights/'+d.labels[selectedFit]+'.qlknn ../run-'+d.labels[selectedFit]+'-'+c+' --powers '+(c==='test'?'17 21 23':c)+' --steps 128 --backend cpu';
+}
+prepareFit();
+function responseName(key){
+ if(D.fit && D.fit.labels.includes(key))return fitTitle(D.fit.labels.indexOf(key));
+ return MC[key]||key;
+}
+function prepareResponse(){
+ if(!D.response)return;
+ $('responseTab').hidden=false;
+ const pick=$('respModel');
+ for(const key of D.response.models)pick.add(new Option(responseName(key),key));
+ pick.value='avgA';$('respRadius').oninput=renderResponse;
+}
+function renderResponse(){
+ const r=D.response,c=$('respCase').value,k=$('respModel').value,d=r.cases[c];
+ const m=+$('respField').value,i=+$('respCap').value,j=+$('respLevel').value;
+ const scale=m===2?1:1000,unit=m===2?'10¹⁹ m⁻³':'eV';
+ const num=x=>Number.isFinite(x)?fmt(x*scale,m===2?5:3):'—';
+ const path=z=>z.map(v=>scale*v[m]),source=d.ref[j],other=d.ref[1-j];
+ const answer=d.models[k][i],v=answer?.scores[j];
+ const label=responseName(k);
+ const mesh=d.peak<.01?'未达到 1%':'已达到或超过 1%';
+ const low=v?.response[m]<v?.signal[m];
+ $('respRead').textContent=label+'。'+(v?'响应误差 '+num(v.response[m])+' '+unit+'，'+(low?'小于':'不小于')+'零响应基线 '+num(v.signal[m])+' '+unit+'。':'这一组合未完成，保留失败记录。');
+ $('respTitle').textContent='第 24 秒的'+fields[m]+'响应（'+unit+'）';
+ $('respLimits').textContent='两路参考在全部单元上的网格差异峰值为 '+fmt(100*d.peak,2)+'%，'+mesh+'。这里只检查同一起点的两秒响应，不能据此判断全程精度。';
+ const p=+$('respRadius').value;
+ const lines=[{y:path(other),c:'muted',width:1.4,dash:true},{y:path(source),c:'b',width:2.4}];
+ const short=j===1?'L8':'L4',otherName=j===1?'L4':'L8';
+ const keys=[['b','参考 '+short],['muted','参考 '+otherName,true]];
+ if(answer){lines.push({y:path(answer.delta),c:'a',point:true,size:2.1});keys.push(['a','所选模型'])}
+ legend('respLegend',keys);
+ plot('respChart',d.rho,lines,{title:$('respTitle').textContent,mark:p,domain:[0,1],ticks:[0,.2,.4,.6,.8,1],bands:[[.25,.90,'soft']],height:276,left:53,
+   pick:id=>{$('respRadius').value=id;renderResponse()}});
+ $('respPoint').textContent=fmt(d.rho[p],2);
+ $('respValues').textContent='该半径的升降差值（'+unit+'）　参考 '+short+' 为 '+num(source[p][m])+'，参考 '+otherName+' 为 '+num(other[p][m])+'，模型为 '+num(answer?.delta[p][m])+'。';
+ const values=[['升功率末态误差',v?.high[m]],['降功率末态误差',v?.low[m]],['两路共同偏差',v?.common[m]],['响应误差',v?.response[m]],['参考响应幅度',v?.signal[m]],['响应的两级参考差',d.gap[m]]];
+ table('respScores',['第 24 秒','误差 / '+unit],values.map(([label,value],index)=>[index===3,label,num(value)]));
+ $('respCompareTitle').textContent='16 个模型的'+fields[m]+'误差（'+unit+'）';
+ const tabs=r.models.map(key=>{
+   const item=d.models[key][i]?.scores[j];
+   return [key===k,'',num(item?.rms[m]),num(item?.common[m]),num(item?.response[m])];
+ });
+ table('respRows',['平均模型','两端均方根','共同偏差','响应误差'],tabs);
+ Array.from($('respRows').querySelectorAll('tbody tr')).forEach((tr,n)=>{
+   const key=r.models[n],label=responseName(key);
+   tr.cells[0].append(btn(label,key,k,name=>{$('respModel').value=name;renderResponse();$('response').scrollIntoView({block:'start'});$('respModel').focus({preventScroll:true})},'btnline'));
+ });
+}
+prepareResponse();
+
 function draw(){
+ if(page==='jointFit')renderFit();
+ if(page==='response')renderResponse();
  if(page==='native')displayNative();
  if(page==='transfer')showTransfer();
  if(page==='combined')combination();
