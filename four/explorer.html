@@ -53,6 +53,22 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
  #projectTable :is(th,td),#ruleTable :is(th,td){padding:8px 5px}
  #projectTable th,#ruleTable th,#gainTable th{font-weight:550}
 }
+#mixMatrix table{table-layout:fixed;margin:14px 0}
+#mixMatrix :is(td,th){text-align:center;white-space:normal;padding:7px 3px;overflow-wrap:anywhere}
+#mixMatrix th:first-child{width:21%;text-align:left;color:var(--ink)}
+#mixMatrix button{width:100%;padding:6px 0;border-radius:5px;font-weight:550}
+#mixMatrix button[aria-pressed=true]{border:2px solid var(--a);color:var(--a);background:var(--wash)}
+#mixMatrix button.peer{border:2px dashed var(--b);color:var(--b);background:var(--tint)}
+#mixMatrix button:focus-visible{outline-offset:1px}
+#mixMatrix button:disabled{cursor:default;color:var(--muted)}
+#mixComparison{line-height:1.9}#mixComparison b:first-child{color:var(--a)}#mixComparison b:last-child{color:var(--b)}
+#mixWindow[hidden]{display:none}
+@media(max-width:520px){
+ #mixMatrix :is(th,td){padding:6px 1px;font-size:12px}
+ #mixMatrix th:first-child{width:18%;font-size:11px}#mixMatrix button{font-size:12px}
+ #mixPairs :is(th,td){padding:6px 3px;font-size:12px}
+ #mixMatrix .direction{display:block;line-height:.9;padding:2px 0}
+}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -66,6 +82,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="integrate" aria-pressed="false">03　时间积分</button>
 <button data-for="regime" aria-pressed="false">04　工况迁移</button>
 <button data-for="particle" id="particleTab" aria-pressed="false">补充　末帧影响</button>
+<button data-for="combined" id="mixTab" aria-pressed="false" hidden>补充　步长与训练</button>
 </nav>
 <section id="trajectory">
 <div class="inputs">
@@ -157,6 +174,26 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 </div>
 <article class="sheet pad" id="damping"><h2>A 等权主干的修正强度</h2><p>0 为原模型，1 为全量修正。五个顺序按相同规则配对。这里是一项事后敏感性检查。</p><div id="gainTable" class="overflow"></div></article>
 </section>
+<section id="combined" hidden>
+<div class="inputs"><label>功率或工况<select id="mixCase"></select></label>
+<label id="mixWindow" hidden>参考与时段<select id="mixGrid"></select></label>
+<label>只改变一项<select id="mixFactor"></select></label>
+<div class="choices" id="mixField"></div></div>
+<div class="band" id="mixRead" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet"><h2 id="mixTitle">训练与预测的启动步长</h2>
+<p>列名为训练 → 预测的前两秒步长上限。点击任一单元格查看配对对照。误差越低越好。</p>
+<div id="mixMatrix"></div>
+<p class="small" id="mixComparison"></p>
+</article>
+<article class="sheet"><h2 id="mixLabel">五个顺序的配对差</h2>
+<p>对照减去所选组合。正值表示所选组合误差更小。横轴为五个训练顺序。</p>
+<div class="chart" id="mixDelta"></div>
+<div class="overflow" id="mixPairs"></div>
+</article></div>
+<p class="note" id="mixNote"></p>
+<p class="note">A 使用 99 个共同起点，D 按时间分层。所有组从同一预热检查点起步，固定 120 次两步更新。平均先在相同功率内算 RMSE，再等权合并指定的功率和训练顺序。加密训练为补充诊断，沿用原验证选择。</p>
+</section>
 </main>
 <footer>TORAX 2.0.0　·　QLKNN 7_11　·　物理量单位为 keV 和 10¹⁹ m⁻³　·　所有误差均越小越好</footer>
 <script type="application/json" id="records">EXPERIMENT_DATA_HERE</script>
@@ -168,7 +205,7 @@ const fields=['离子温度','电子温度','电子密度'],units=['keV','keV','
 const S={A:'A 原 99 窗',B:'B 全 117 窗',C:'C 末段加权',D:'D 时间分层',E:'E 误差优先',U:'U 均匀有放回'};
 const M={mean:'等权',pcgrad:'PCGrad',gradnorm:'GradNorm',uncertainty:'不确定性',shared:'共享分支',heads:'物理分支',sparse:'随机稀疏'};
 const C={control:'20 MW 对照',wave:'变功率',location:'热源位置',width:'热源宽度',temperature:'初温',density:'初始密度',current:'慢电流爬升',boundary:'匹配密度',circular:'解析几何',jprofile:'磁通初始化'};
-const MC={power:'功率线性',base:'原始 7_11',warm:'逐点预热',original:'上轮正式',reference:'A 等权',primary:'验证选择',NoneOld:'无追加预热 · 旧窗口',NoneMix:'无追加预热 · 混合窗口',OldOld:'旧通量 · 旧窗口',OldMix:'旧通量 · 混合窗口',MixOld:'混合通量 · 旧窗口',MixMix:'混合通量 · 混合窗口',krtail01:'上轮正式 · 粒子修正'};
+const MC={power:'功率线性',base:'原始 7_11',warm:'逐点预热',original:'上轮正式',reference:'A 等权',primary:'验证选择',avgA:'A · 参数平均',avgD:'D · 参数平均',NoneOld:'无追加预热 · 旧窗口',NoneMix:'无追加预热 · 混合窗口',OldOld:'旧通量 · 旧窗口',OldMix:'旧通量 · 混合窗口',MixOld:'混合通量 · 旧窗口',MixMix:'混合通量 · 混合窗口',krtail01:'上轮正式 · 粒子修正'};
 const time=Array.from({length:40},(_,i)=>2*(i+1));
 const tone=n=>'var(--'+n+')',fmt=(x,n=5)=>Number.isFinite(x)?x.toFixed(n):'—',pct=x=>fmt(100*x,1)+'%',sign=x=>(x>0?'+':'')+fmt(x,1)+'%';
 const choose=(id,obj,value)=>{const e=$(id);e.replaceChildren(...Object.entries(obj).map(([v,k])=>new Option(k,v)));e.value=value};
@@ -419,7 +456,80 @@ function particle(){
   }));
  }
 }
+let combo=11,mixMetric=1;
+const mixNames=['1/8','1/32'],mixBits={1:'预测步长',2:'训练步长',4:'梯度方法',8:'窗口采样'};
+function mixName(k){return (k&8?'D':'A')+' '+(k&4?'PCGrad':'等权')+' · '+mixNames[(k>>1)&1]+' → '+mixNames[k&1]+' s'}
+function setupMix(){
+ $('mixTab').hidden=!D.cross;
+ if(!D.cross)return;
+ const opts={test:'三功率平均',19:'19 MW · 验证',17:'17 MW',21:'21 MW',23:'23 MW'};
+ const selector=$('mixCase');
+ selector.add(new Option(opts.test,'test'));
+ for(const p of [19,17,21,23])selector.add(new Option(opts[p],p));
+ for(const [v,t] of Object.entries(C))if(Object.keys(D.cross.grid).some(k=>k.split('/')[0]===v))selector.add(new Option(t,v));
+ const bits={...mixBits};if(!D.cross.projected)delete bits[4];
+ choose('mixFactor',bits,'2');
+}
+function combination(){
+ const source=$('mixCase').value,which=+$('mixFactor').value,metric=mixMetric;
+ const runs=D.cross,scope=Object.keys(runs.grid).filter(k=>k.split('/')[0]===source);
+ $('mixWindow').hidden=!scope.length;
+ let tag=source;
+ if(scope.length){
+  const labels=Object.fromEntries(scope.map(k=>{const [c,l,t]=k.split('/');return [l+'/'+t,(l==='1'?'基础':'细')+'网格 · 至 '+t+' s']}));
+  const chosen=Object.hasOwn(labels,$('mixGrid').value)?$('mixGrid').value:(Object.hasOwn(labels,'2/4')?'2/4':Object.keys(labels)[0]);
+  choose('mixGrid',labels,chosen);tag=source+'/'+chosen;
+ }
+ const record=runs.scores[tag],title=fields[metric],unit=units[metric],peer=combo^which;
+ const columns=$('mixMatrix'),members=k=>record[k].filter(Boolean).length;
+ const unpack=k=>record[k].map(y=>y?.[metric]);
+ const avg=k=>members(k)===5?unpack(k).reduce((a,b)=>a+b,0)/5:null;
+ const a=avg(peer),b=avg(combo),valid=a!==null&&b!==null;
+ const y=valid?unpack(combo).map((x,j)=>(record[peer][j][metric]-x)*1000):[];
+ const note=scope.length?(runs.grid[tag]?'两级参考在全部共同节点上的三场最大相对差低于 1%。':'网格细化已超限。以下结果只用于敏感性分析。'):'旧功率 · 40 个评分时刻。17、21、23 MW 已用于此前复验。';
+ $('mixNote').textContent=note;
+ channel('mixField',metric,k=>mixMetric=k);
+ $('mixRead').textContent='';
+ const lead=document.createElement('strong');
+ lead.textContent=valid?title+' RMSE　'+fmt(a,6)+' → '+fmt(b,6)+' '+unit:'有未完成的轨迹';
+ $('mixRead').append(lead);
+ if(valid)$('mixRead').append('　'+'只改'+mixBits[which]+'，误差'+(a>0?'变化 '+sign(100*(b/a-1)):'从零开始')+'。五个顺序中 '+y.filter(x=>x>0).length+' 个改善。');
+ if(scope.length&&!runs.grid[tag])$('mixRead').append('　参考网格敏感');
+ const figTitle='配对改善量 / '+(metric===2?'10¹⁶ m⁻³':'eV');
+ $('mixTitle').textContent=title+' RMSE / '+unit;
+ $('mixLabel').textContent=figTitle;
+ const root=document.createElement('table'),head=root.createTHead().insertRow();
+ for(const v of ['方案','1/8','1/8','1/32','1/32']){
+   const c=document.createElement('th');c.scope='col';const idx=head.cells.length;
+   if(idx){const arrow=document.createElement('span');arrow.className='direction';arrow.innerText=' → ';c.append(v,arrow,mixNames[(idx-1)%2]);}else c.append(v);
+   head.append(c);
+ }
+ const body=root.createTBody();
+ for(const k of [0,4,8,12]){
+   if(!record[k])continue;
+   const row=body.insertRow(),name=document.createElement('th');name.scope='row';
+   name.append(k&8?'D':'A',document.createElement('br'),k&4?'PCGrad':'等权');row.append(name);
+   for(let l=0;l<4;l++){
+      const z=k+l,num=avg(z),v=num===null?members(z)+' / 5':fmt(num,columns.clientWidth<360?4:5);
+      const el=btn(v,z,combo,id=>{const focus=document.activeElement?.dataset?.setting;combo=id;combination();
+        if(focus)columns.querySelector('button[data-setting="'+focus+'"]')?.focus({preventScroll:true})},peer===z?'peer':'');
+      el.dataset.setting=z;
+      el.setAttribute('aria-label',mixName(z)+'，'+title+' '+v+' '+unit+(peer===z?'，配对对照':''));
+      el.disabled=num===null;row.insertCell().append(el);
+   }
+ }
+ columns.replaceChildren(root);
+ $('mixComparison').innerHTML='<b>实线　所选</b>　'+mixName(combo)+'<br><b>虚线　对照</b>　'+mixName(peer);
+ $('mixDelta').hidden=!valid;
+ if(valid)plot('mixDelta',[1,2,3,4,5],[],{title:figTitle,bar:y,signed:true,domain:[.5,5.5],ticks:[1,2,3,4,5],left:52,dec:Math.max(...y.map(Math.abs))>9?1:2,height:182});
+ table('mixPairs',['顺序','对照','所选','变化'],record[combo].map((v,i)=>{
+   const x=v?.[metric],base=record[peer][i]?.[metric];
+   return [false,i+1,fmt(base),fmt(x),base>0&&Number.isFinite(x)?sign(100*(x/base-1)):'—'];
+ }));
+}
+setupMix();
 function draw(){
+ if(page==='combined')combination();
  if(page==='trajectory')showTime();
  if(page==='conflict')gradients();
  if(page==='integrate')steps();

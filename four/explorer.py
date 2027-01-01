@@ -20,6 +20,7 @@ from .freeze import read_lock
 from .local_refine import discrepancy
 from .metrics import original, trace
 from .portion import verified
+from .view_cross import contents
 
 
 def parse(x):
@@ -242,6 +243,8 @@ def conditions(panels):
         "original",
         "reference",
         "primary",
+        "avgA",
+        "avgD",
         "NoneOld",
         "NoneMix",
         "OldOld",
@@ -371,6 +374,7 @@ def run(args):
         grad=moments(args.base, args.stats, args.post),
         timing=[timing(args.steps), timing(args.warm)],
         lockedSteps=locked_steps(args.base, evidence["lock"]),
+        cross=contents(args.base, args.cross, table, evidence["lock"]),
         regimes=conditions(args.panel),
         particles=particles(args.base, args.particles) if args.particles else None,
         event=table(args.event / "weights.csv"),
@@ -390,6 +394,7 @@ def run(args):
             selection=evidence["lock"],
             evaluation=evidence["evaluation"],
             panels=[sha(p / "proof.json") for p, _ in args.panel],
+            cross=[sha(p / "audit.json") for p in args.cross],
         ),
     )
 
@@ -400,6 +405,7 @@ if __name__ == "__main__":
         cli.add_argument(name, type=Path)
     cli.add_argument("--post", type=Path)
     cli.add_argument("--particles", type=Path)
+    cli.add_argument("--cross", type=Path, action="append", default=[])
     cli.add_argument(
         "--panel",
         type=Path,

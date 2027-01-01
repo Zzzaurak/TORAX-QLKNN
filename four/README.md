@@ -532,3 +532,5 @@ python -m four.explorer "$f" "$f/results" "$f/timing" "$f/timing_warm" "$f/event
   --panel "$f/prefix_scores" "$f/portion" --panel "$f/full_scores" "$f/portion80" \
   --post "$f/post_test" --particles "$f/particle_timing"
 ```
+
+若同一目录已完成等权启动步长对照，离线页面自动显示“步长与训练”。选择一个组合，实线框显示当前数值，虚线框只改变一个因素。误差差值按每个顺序单独计算，保留功率与网格。若已完成 PCGrad 联合检查，追加参数 `--cross "$f/projected_scores" --cross "$f/projected_transfer"`。外推结果来自 `four.short_effects` 的实算表。即使只有一个顺序缺失，也不对剩下的顺序取均值。
