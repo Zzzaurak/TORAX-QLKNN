@@ -75,6 +75,13 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 #fileMatrix button{width:100%;font-size:13px;font-weight:550;letter-spacing:-.02em;padding:8px 0}
 #fileMatrix button[aria-pressed=true]{background:var(--wash);color:var(--a);box-shadow:inset 0 0 0 2px var(--a);font-weight:700}
 #fileName,#fileKey{overflow-wrap:anywhere}#native summary{cursor:pointer;font-weight:600}
+#offsetCard .inputs{margin-top:13px}
+#offsetCard #offsetInfo{font-size:14px;color:var(--ink)}
+#offsetCard [hidden]{display:none}
+#offsetCard #offsetName{font-size:13px;color:var(--a)}
+#offsetJump{min-height:44px}
+@media(max-width:520px){#offsetTable :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:9px 2px}
+#offsetCard .inputs select{min-height:44px;font-size:16px}}
 #fileCommand{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--soft);padding:12px}
 @media(max-width:520px){#fileMatrix th:first-child{font-size:12px;width:22%}#fileMatrix button{font-size:11.5px;min-height:44px}
 #native .sheet{padding-left:10px;padding-right:10px}#fileMatrix :is(th,td){padding:4px 1px}#native .inputs label{max-width:100%}}
@@ -241,6 +248,22 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <p>Te、Ti 单位为 keV，ne 单位为 10¹⁹ m⁻³。时间积分 Te 在预测内部节点之间作线性插值。工作量均为整条 80 秒预测的计数。</p>
 </article>
 <p class="note" id="fileLimit"></p>
+<article class="sheet pad" id="offsetCard" hidden>
+<div class="line apart"><h2>输出剖面校正</h2><strong id="offsetName"></strong></div>
+<p>仅在预测结束后修正评分区域的剖面。校正值没有参与 TORAX 的时间推进。以下使用同一模型的 128 步启动与后段 1 秒上限。</p>
+<button id="offsetJump" type="button">切换到此模型的 128 步预测</button>
+<div id="offsetBody" hidden>
+<div class="inputs">
+<label>校正比较指标<select id="offsetMetric">
+<option value="0">电子温度 Te</option><option value="1">离子温度 Ti</option><option value="2">电子密度 ne</option><option value="3">Te 去掉 2、20、22 秒</option>
+</select></label>
+<label id="offsetRef">功率扫描的评分参考<select id="offsetGrid"><option value="2">原细网格</option><option value="1">原基础网格</option></select></label>
+</div>
+<div class="overflow" id="offsetTable"></div>
+<p id="offsetInfo" aria-live="polite"></p>
+<p id="offsetHint"></p>
+</div>
+</article>
 <details class="sheet pad"><summary>复算所选设置</summary>
 <p id="fileGuide"></p><pre id="fileCommand"></pre>
 </details>
@@ -616,6 +639,44 @@ function prepareNative(){
  if(D.native.cases['control/2/80'])Object.assign(grids,{'2/80':'细网格 · 80 秒','1/80':'基础网格 · 80 秒'});
  choose('fileGrid',grids,'2/4');
 }
+function showOffsets(a,model,legacy,n,delta){
+ const card=$('offsetCard'),metric=$('offsetMetric');
+ if(!D.offsets)return;
+ const key=a+'/'+(legacy?$('offsetGrid').value+'/80':$('fileGrid').value);
+ const vals=D.offsets.scores[key]?.[model];
+ card.hidden=!vals;
+ if(!vals)return;
+ $('offsetName').textContent=singleName[model];
+ $('offsetJump').hidden=n===128;
+ $('offsetBody').hidden=n!==128;
+ if(n!==128)return;
+ $('offsetRef').hidden=!legacy;
+ metric.options[3].disabled=!legacy;
+ if(!legacy&&metric.value==='3')metric.value='0';
+ const m=+metric.value,beta=D.offsets.beta[model][m];
+ const names={raw:'未校正',linear:'功率直线',offset20:'固定修正',residual:'完整修正',shrink:'缩小修正'};
+ const titles=['Te','Ti','ne','删帧 Te'];
+ const value=k=>vals[k]?.[m];
+ const cols=['方法',titles[m]+(m===2?' / 10¹⁹ m⁻³':' / keV'),'相对未校正'];
+ if(legacy)cols.push('相对直线');
+ const rows=[];
+ for(const k of Object.keys(names)){
+   if(!Object.hasOwn(vals,k))continue;
+   const cell=value(k);
+   const row=[k==='raw',names[k],Number.isFinite(cell)?fmt(cell,6):'失效',k==='raw'?'—':delta(cell,value('raw'))];
+   if(legacy)row.push(k==='linear'?'—':delta(cell,value('linear')));
+   rows.push(row);
+ }
+ table('offsetTable',cols,rows);
+ const context=legacy?(a==='test'?'17、21、23 MW 各自开方后平均':a+' MW'):$('fileCase').selectedOptions[0].textContent+'，'+$('fileGrid').selectedOptions[0].textContent;
+ $('offsetInfo').textContent=context+'。负值表示该项误差较低。'+(legacy?'完整修正保留模型相对功率直线的全部偏离，缩小修正保留其中的 '+fmt(beta*100,2)+'%。':'改变初态、几何或加热时，只测试来自旧 20 MW 的固定修正。');
+ $('offsetHint').textContent=legacy?'旧功率结果单独使用服务器 CPU 重算。直线在 18、20、22 MW 中取相邻两点，17 和 23 MW 属于外推。固定修正加回旧 20 MW 的逐时逐单元偏差。缩小系数只用三个训练功率拟合。':'与上方选择的网格和时段一致。新工况没有参与拟合，80 秒只用于数值敏感性诊断。';
+}
+$('offsetJump').onclick=()=>{
+ singleIndex=3*Math.floor(singleIndex/3)+1;
+ displayNative();
+ $('offsetMetric').focus({preventScroll:true});
+};
 function displayNative(){
  const a=$('fileCase').value,metric=+$('fileMetric').value;
  const legacy=Object.hasOwn(D.native.powers,a);
@@ -627,7 +688,8 @@ function displayNative(){
  const cost=metric>=4;
  const show=(r,m=metric)=>fmt(r?.[m],m<4?6:a==='test'?1:0);
  const delta=(v,w)=>!Number.isFinite(v)||!(w>0)?'—':(v>w?'+':'')+fmt(100*(v/w-1),2)+'%';
- const stepName='1/'+n/2+' 秒';
+ const stepName='1/'+(n/2)+' 秒';
+ showOffsets(a,model,legacy,n,delta);
  $('fileWindow').hidden=legacy;
  $('fileTitle').textContent=label+'　/　'+units[metric];
  $('fileRead').textContent=singleName[model]+'，启动上限 '+stepName+'。'+(row?label+' '+show(row)+' '+units[metric]+'。'+(j===0?'当前选择为 64 步对照。':'相对同一模型的 64 步对照变化 '+delta(row[metric],block[0]?.[metric])+'。'):'轨迹不完整，未用其他模型填补。');
@@ -664,7 +726,7 @@ function displayNative(){
  table('fileDetail',['启动上限','Te','积分 Te','Ti','ne','调用','内迭代'],block.map((item,i)=>[j===i,'1/'+singleSteps[i]/2+' 秒',...singleTags.map((_,m)=>show(item,m))]));
  $('fileLimit').textContent=legacy?(a==='test'?'三个功率先各自开方，再等权平均。':'')+'原版 TORAX，笔记本 GPU。原功率扫描历史上多次查看。单份结果仅供实际复算，不参与选模。':
  '服务器 CPU，用与导出文件相同的训练参数。参考的两级时间网格差异峰值 '+fmt(view.peak*100,2)+'%。'+(view.passed?'低于 1%，这里只评价前 4 秒。':'已有节点达到或超过 1%，这里仅作网格敏感性比较。');
- $('fileGuide').textContent=legacy?'解压 '+(model>=2?'averages.zip':'weights.zip')+'，从仓库根目录运行。模型路径按实际情况替换，每次改设置请用新目录。以下使用 CPU 双精度。':'使用研究目录中的物理初态、锁定清单和 实验记录。复算这项工况的四个网络和三档步长，按所选行列读取结果。';
+ $('fileGuide').textContent=legacy?'解压 '+(model>=2?'averages.zip':'weights.zip')+'，从仓库根目录运行。模型路径按实际情况替换，每次改设置请用新目录。以下使用 CPU 双精度。':'使用研究目录中的物理初态、锁定清单和实验记录。复算这项工况的四个网络和三档步长，按所选行列读取结果。';
  $('fileCommand').textContent=legacy?'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.native_profile '+(model>=2?'../averages/':'../weights/')+stem+'.qlknn ../check-'+stem+'-'+a+'-'+n+' --powers '+(a==='test'?'17 21 23':a)+' --steps '+n+' --backend cpu':
  'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.profile_cases "$f" "$f/revised" --case '+a+' --backend cpu --matched';
 }

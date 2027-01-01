@@ -610,3 +610,7 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 ### 单模型和扩充训练的独立审计
 
 可用 `python -m four.series_package "$f" "$scores" "$delivery/trajectory-audit"` 打包 [528 条预测与 24 份参考](SERIES.zh-CN.md)。`scores` 下需要 `profile80` 和 `transfer_step_summary`，分别是同设备三档步长的跨工况评分和扩充训练的两档加密复算。打包程序核对已保存的来源，并逐条重算 888 种评分组合。包内脚本只依赖 NumPy。包含模型输出的数值包只放入组内目录。
+
+### 对照输出校正
+
+完成[训练功率校正](PROFILE_OFFSET.zh-CN.md)后，可在 `--native-files` 后增加 `--offset-scores "$work/offset-old"`。如已加入物理工况，改为同时传入 `--file-scores "$work/profile80" --offset-scores "$work/offset-all"`。在“单模型复算”中选择 128 步列，可对照校正前后的 Te、Ti、ne。功率扫描能切换评分参考，也可去掉第 2、20、22 秒重算 Te。新工况仅检查从旧 20 MW 迁移的固定修正。所有校正只作用于输出剖面。
