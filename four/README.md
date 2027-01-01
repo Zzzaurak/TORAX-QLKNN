@@ -60,7 +60,7 @@ run_torax_gpu python -m four.adam_control "$p" "$f" --seed "$seed" --sampler A B
 run_torax_gpu python -m four.adam_test "$f" --backend gpu
 ```
 
-以上补充实验独立保存，只有逐步等长对照读入投影组的位移长度。两组都使用主实验等权组真实取到的训练窗口。各组已保存的完整结果会在重启时核验并跳过。
+如在最后一个顺序中途需要让出显卡，参考[同顺序 CPU 复算](ADAM_DEVICE.zh-CN.md)。以上补充实验独立保存，只有逐步等长对照读入投影组的位移长度。两组都使用主实验等权组真实取到的训练窗口。各组已保存的完整结果会在重启时核验并跳过。
 
 ## 启动过程与时间积分
 

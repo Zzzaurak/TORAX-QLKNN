@@ -26,7 +26,7 @@ from qlk711.config import FEATURES, MODEL_SHA
 from qlk711.flux import get_block
 from qlk711.point import predict
 
-from . import adam_test, short_projection, transfer_test
+from . import adam_device, adam_test, short_projection, transfer_test
 from .design import BUDGET, SAMPLERS, SEEDS
 from .expansion import CELLS
 from .freeze import read_lock
@@ -90,12 +90,13 @@ def inventory(base, stage):
     else:
         require(
             lock["plan"] == sha(base / "post_adam/setup.json")
-            and lock["updates"] == sha(src / "updates.csv"),
+            and lock["updates"] == sha(src / "updates.csv")
+            and lock.get("cpu_order") == adam_device.proof(base),
             "Displacement stage mismatch",
         )
         for sampler, seed in product(SAMPLERS, SEEDS):
             for key, snap in adam_test.check(base, sampler, seed)[2]:
-                bank[key] = (base / "post_adam" / key, snap)
+                bank[key] = (adam_device.source(base, seed) / key, snap)
         require(
             lock["snapshots"] == {k: v[1] for k, v in bank.items()}, "Changed displacement model"
         )

@@ -11,6 +11,7 @@ from multistep.files import exclusive, load_arrays, output, read, seal, sha
 from multistep.protocol import TEST, TIMES, VAL, require
 from multistep.selection import validate_steps
 
+from . import adam_device
 from .design import BUDGET, SAMPLERS, SEEDS, Arm
 from .evaluate import predict
 from .freeze import dense_table
@@ -21,7 +22,7 @@ FIELDS = ("ti", "te", "ne")
 
 
 def check(base, sampler, seed):
-    root = base / "post_adam"
+    root = adam_device.source(base, seed)
     src = base / "train" / Arm(sampler, "mean", seed).label
     origins = read(src / "history.json")
     anchor = root / f"{sampler}-projected-{seed}"
@@ -109,6 +110,7 @@ def freeze(base, dest):
     root = base / "post_adam"
     plan = read(root / "setup.json")
     require(plan["measured"] == sha(base / "train/design.json"), "Original split changed")
+    execution = adam_device.proof(base)
     vals = []
     records = []
     catalog = {}
@@ -125,6 +127,7 @@ def freeze(base, dest):
         dict(
             plan=sha(root / "setup.json"),
             snapshots=catalog,
+            **({"cpu_order": execution} if execution is not None else {}),
             updates=sha(dest / "updates.csv"),
             validation=sha(dest / "validation.csv"),
         ),
@@ -144,8 +147,8 @@ def freeze(base, dest):
                 r for r in z if r["paired_projected"] is not None and r["paired_scaled"] is not None
             ]
 
-            def array(k):
-                return np.array([v[k] for v in valid])
+            def array(k, rows=valid):
+                return np.array([v[k] for v in rows])
 
             u, b, c = array("before"), array("paired_projected"), array("paired_scaled")
             summaries.append(
@@ -189,7 +192,7 @@ def run(base, dest, backend):
             folder = output(dest / label)
             seal(folder / "setup.json", dict(config=sha(dest / "setup.json"), key=label, snapshot=snap))
             sig = sha(folder / "setup.json")
-            p = load(base / "post_adam" / label, snap)
+            p = load(adam_device.source(base, int(seed)) / label, snap)
             ok = []
             for mw, ref in refs.items():
                 row, profile = predict(sim, p, ref, folder / str(mw), sig)
