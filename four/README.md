@@ -655,3 +655,7 @@ python "$work/transfer-averages/audit_transfer.py"
 python -m four.fit_package "$dest" "$out_full"
 python "$out_full/audit_fit.py"
 ```
+
+### 加热变化下的短时响应
+
+[两路加热输入](POWER_RESPONSE.zh-CN.md)从同一份 22 秒状态出发，单独预测升功率与降功率，核对电子温度对输入变化的响应及其网格敏感性。使用预先固定的 16 份平均模型，全部在同一后端运行。初始剖面和历史来自既有模拟。两秒结果与全程自由预测分开报告。
