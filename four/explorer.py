@@ -22,6 +22,7 @@ from .metrics import original, trace
 from .portion import verified
 from .view_adam import contents as adam_contents
 from .view_cross import contents
+from .view_native import contents as native_contents
 
 
 def parse(x):
@@ -364,6 +365,7 @@ def particles(base, dest):
 
 
 def run(args):
+    require(not args.file_scores or args.native_files, "Enable native-file comparisons")
     data = primary(args.base)
     evidence = read(args.stats / "evidence.json")
     require(
@@ -378,6 +380,7 @@ def run(args):
         lockedSteps=locked_steps(args.base, evidence["lock"]),
         cross=contents(args.base, args.cross, table, evidence["lock"]),
         regimes=conditions(args.panel),
+        native=native_contents(args.base, args.file_scores, table) if args.native_files else None,
         particles=particles(args.base, args.particles) if args.particles else None,
         event=table(args.event / "weights.csv"),
     )
@@ -393,9 +396,11 @@ def run(args):
             source=sha(Path(__file__)),
             template=sha(Path(__file__).with_name("explorer.html")),
             views={
-                name: sha(Path(__file__).with_name(name)) for name in ("view_cross.py", "view_adam.py")
+                name: sha(Path(__file__).with_name(name))
+                for name in ("view_cross.py", "view_adam.py", "view_native.py")
             },
             output=sha(args.dest / "explore.html"),
+            native=data["native"]["receipts"] if data["native"] else None,
             selection=evidence["lock"],
             evaluation=evidence["evaluation"],
             panels=[sha(p / "proof.json") for p, _ in args.panel],
@@ -409,6 +414,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("base", "stats", "steps", "warm", "event", "dest"):
         cli.add_argument(name, type=Path)
+    cli.add_argument("--native-files", action="store_true")
+    cli.add_argument("--file-scores", type=Path)
     cli.add_argument("--post", type=Path)
     cli.add_argument("--particles", type=Path)
     cli.add_argument("--cross", type=Path, action="append", default=[])

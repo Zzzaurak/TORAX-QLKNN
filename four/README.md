@@ -600,3 +600,7 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 [单模型设置的跨工况复算](PROFILE_CASES.zh-CN.md)对照首顺序与参数平均模型在三档启动步长下的轨迹与计算量。
 
 [扩充训练对积分步长的敏感性](TRANSFER_STEPS.zh-CN.md)保持 30 份参数不变，再用两档加密规则检查原功率扫描。
+
+### 在离线图册中比较单份模型
+
+给 `four.explorer` 添加 `--native-files`。要求四个 [原生模型复算目录](NATIVE_PROFILE.zh-CN.md) 均已生成，每个目录使用 19、17、21、23 MW 以及 64、128、256 三档启动步数，分别保存在 `$f/native_profile/{reference-20261210,primary,reference-average,primary-average}`。对应导出目录为 `$f/native_check/weights` 和 `$f/average_check/weights`。图册会根据文件与预测记录重新评分。若另有[单模型跨工况对照](PROFILE_CASES.zh-CN.md)的同一设备重跑版，可用 `--file-scores "$f/profile80"` 追加物理工况。保留全部十项和两级参考。图册不会在线调用求解器。

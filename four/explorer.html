@@ -69,6 +69,15 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
  #mixPairs :is(th,td){padding:6px 3px;font-size:12px}
  #mixMatrix .direction{display:block;line-height:.9;padding:2px 0}
 }
+#fileMatrix table{table-layout:fixed;margin:12px 0}
+#fileMatrix :is(th,td){padding:7px 2px;white-space:normal;overflow-wrap:anywhere;text-align:center}
+#fileMatrix th:first-child{width:26%;text-align:left;font-size:13px;color:var(--ink)}
+#fileMatrix button{width:100%;font-size:13px;font-weight:550;letter-spacing:-.02em;padding:8px 0}
+#fileMatrix button[aria-pressed=true]{background:var(--wash);color:var(--a);box-shadow:inset 0 0 0 2px var(--a);font-weight:700}
+#fileName,#fileKey{overflow-wrap:anywhere}#native summary{cursor:pointer;font-weight:600}
+#fileCommand{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--soft);padding:12px}
+@media(max-width:520px){#fileMatrix th:first-child{font-size:12px;width:22%}#fileMatrix button{font-size:11.5px;min-height:44px}
+#native .sheet{padding-left:10px;padding-right:10px}#fileMatrix :is(th,td){padding:4px 1px}#native .inputs label{max-width:100%}}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -83,6 +92,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="regime" aria-pressed="false">04　工况迁移</button>
 <button data-for="particle" id="particleTab" aria-pressed="false">补充　末帧影响</button>
 <button data-for="combined" id="mixTab" aria-pressed="false" hidden>补充　步长与训练</button>
+<button data-for="native" id="fileTab" aria-pressed="false" hidden>单模型复算</button>
 </nav>
 <section id="trajectory">
 <div class="inputs">
@@ -208,6 +218,32 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 </article></div>
 <p class="note" id="mixNote"></p>
 <p class="note">A 使用 99 个共同起点，D 按时间分层。所有组从同一预热检查点起步，固定 120 次两步更新。平均先在相同功率内算 RMSE，再等权合并指定的功率和训练顺序。加密训练为补充诊断，沿用原验证选择。</p>
+</section>
+<section id="native" hidden>
+<div class="inputs">
+<label>功率或工况<select id="fileCase"></select></label>
+<label id="fileWindow" hidden>参考网格与评分时段<select id="fileGrid"></select></label>
+<label>比较指标<select id="fileMetric"><option value="0">电子温度 Te</option><option value="1">时间积分 Te</option><option value="2">离子温度 Ti</option><option value="3">电子密度 ne</option><option value="4">求解调用次数</option><option value="5">内部迭代数</option></select></label>
+</div>
+<div class="band" id="fileRead" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet"><h2 id="fileTitle">四份权重，三套步长</h2>
+<p>选择表格中的数值查看同一模型的详细结果。列名为前两秒的名义子步数，后段上限均为 1 秒，保留回退。</p>
+<div class="overflow" id="fileMatrix"></div><p id="fileKey"></p>
+</article>
+<article class="sheet">
+<h2 id="filePlotTitle"></h2><div id="fileLegend" class="legend"></div>
+<div class="chart" id="fileChart"></div><p id="fileChange"></p>
+</article></div>
+<article class="sheet pad">
+<div class="line apart"><h2>同一份权重的误差和工作量</h2><small id="fileName"></small></div>
+<div class="overflow" id="fileDetail"></div>
+<p>Te、Ti 单位为 keV，ne 单位为 10¹⁹ m⁻³。时间积分 Te 在预测内部节点之间作线性插值。工作量均为整条 80 秒预测的计数。</p>
+</article>
+<p class="note" id="fileLimit"></p>
+<details class="sheet pad"><summary>复算所选设置</summary>
+<p id="fileGuide"></p><pre id="fileCommand"></pre>
+</details>
 </section>
 </main>
 <footer>TORAX 2.0.0　·　QLKNN 7_11　·　物理量单位为 keV 和 10¹⁹ m⁻³　·　所有误差均越小越好</footer>
@@ -565,7 +601,76 @@ function combination(){
  }));
 }
 setupMix();
+const singleName=['A 等权首顺序','D 首顺序','A 等权参数平均','D 参数平均'];
+const singleSteps=[64,128,256],singleTags=['Te','时间积分 Te','Ti','ne','求解调用','内迭代'];
+let singleIndex=7;
+function prepareNative(){
+ if(!D.native)return;
+ $('fileTab').hidden=false;
+ const sel=$('fileCase');
+ for(const [k,t] of [['test','17、21、23 MW 平均'],['19','19 MW 验证'],['17','17 MW'],['21','21 MW'],['23','23 MW']])sel.add(new Option(t,k));
+ for(const [key,text] of Object.entries(C)){
+   if(D.native.cases[key+'/2/4'])sel.add(new Option(text,key));
+ }
+ const grids={'2/4':'细网格 · 前 4 秒','1/4':'基础网格 · 前 4 秒'};
+ if(D.native.cases['control/2/80'])Object.assign(grids,{'2/80':'细网格 · 80 秒','1/80':'基础网格 · 80 秒'});
+ choose('fileGrid',grids,'2/4');
+}
+function displayNative(){
+ const a=$('fileCase').value,metric=+$('fileMetric').value;
+ const legacy=Object.hasOwn(D.native.powers,a);
+ const view=legacy?null:D.native.cases[a+'/'+$('fileGrid').value];
+ const vals=legacy?D.native.powers[a]:view.values;
+ const model=Math.floor(singleIndex/3),j=singleIndex%3,n=singleSteps[j];
+ const row=vals[singleIndex],block=vals.slice(3*model,3*model+3);
+ const units=['keV','keV','keV','10¹⁹ m⁻³','次','次'],label=singleTags[metric];
+ const cost=metric>=4;
+ const show=(r,m=metric)=>fmt(r?.[m],m<4?6:a==='test'?1:0);
+ const delta=(v,w)=>!Number.isFinite(v)||!(w>0)?'—':(v>w?'+':'')+fmt(100*(v/w-1),2)+'%';
+ const stepName='1/'+n/2+' 秒';
+ $('fileWindow').hidden=legacy;
+ $('fileTitle').textContent=label+'　/　'+units[metric];
+ $('fileRead').textContent=singleName[model]+'，启动上限 '+stepName+'。'+(row?label+' '+show(row)+' '+units[metric]+'。'+(j===0?'当前选择为 64 步对照。':'相对同一模型的 64 步对照变化 '+delta(row[metric],block[0]?.[metric])+'。'):'轨迹不完整，未用其他模型填补。');
+ const root=document.createElement('table');
+ root.createTHead().insertRow().innerHTML='<th>模型</th>'+singleSteps.map(n=>'<th scope="col">'+n+' 步</th>').join('');
+ const body=root.createTBody();
+ singleName.forEach((name,i)=>{
+   const tr=body.insertRow(),th=document.createElement('th');th.scope='row';th.textContent=name;tr.append(th);
+   for(let k=0;k<3;k++){
+     const u=i*3+k,item=vals[u];
+     const b=btn(show(item),u,singleIndex,z=>{singleIndex=z;displayNative();$('fileMatrix').querySelector('[aria-pressed="true"]').focus({preventScroll:true})});
+     b.dataset.settings=String(u);
+     b.setAttribute('aria-label',name+'，'+singleSteps[k]+' 步，'+label+' '+show(item)+' '+units[metric]);
+     b.disabled=!item;tr.insertCell().append(b);
+   }
+ });
+ $('fileMatrix').replaceChildren(root);
+ $('fileKey').textContent='A 为 99 个共同起点与等权更新，D 为时间分层与 PCGrad。首顺序为 20261210。参数平均仅加载一个网络。';
+ $('filePlotTitle').textContent=label+' 随启动步数的变化';
+ const axis=singleSteps,series=[],symbols=['a','b','blue','third'];
+ singleName.forEach((name,i)=>{
+   const r=vals.slice(i*3,i*3+3);
+   if(r.every(Boolean))series.push({name,c:symbols[i],y:r.map(x=>x[metric]),dash:i<2,width:i===model?3:1.4,point:true,size:i===model?4.6:2.7});
+ });
+ legend('fileLegend',series.map(s=>[s.c,s.name,s.dash]));
+ if(series.length){
+   const all=series.flatMap(v=>v.y),lo=Math.min(...all),hi=Math.max(...all);
+   const padding=Math.max(.18*(hi-lo),.000005*hi,1e-9);
+   plot('fileChart',axis,series,{title:label+'（'+units[metric]+'）',ticks:axis,domain:[52,270],min:Math.max(0,lo-padding),max:hi+padding,dec:cost?0:Math.min(7,Math.max(3,1-Math.floor(Math.log10(hi-lo||1)))),nt:3,left:72,mark:j,height:224});
+ }else $('fileChart').replaceChildren();
+ $('fileChange').textContent='横轴为名义启动步数。纵轴按当前范围缩放。'+(cost?'工作量取完整 80 秒。':'仅改变推理步长，数值越低越好。');
+ const stem=D.native.files[model];
+ $('fileName').textContent=stem+'.qlknn';
+ table('fileDetail',['启动上限','Te','积分 Te','Ti','ne','调用','内迭代'],block.map((item,i)=>[j===i,'1/'+singleSteps[i]/2+' 秒',...singleTags.map((_,m)=>show(item,m))]));
+ $('fileLimit').textContent=legacy?(a==='test'?'三个功率先各自开方，再等权平均。':'')+'原版 TORAX，笔记本 GPU。原功率扫描历史上多次查看。单份结果仅供实际复算，不参与选模。':
+ '服务器 CPU，用与导出文件相同的训练参数。参考的两级时间网格差异峰值 '+fmt(view.peak*100,2)+'%。'+(view.passed?'低于 1%，这里只评价前 4 秒。':'已有节点达到或超过 1%，这里仅作网格敏感性比较。');
+ $('fileGuide').textContent=legacy?'解压 '+(model>=2?'averages.zip':'weights.zip')+'，从仓库根目录运行。模型路径按实际情况替换，每次改设置请用新目录。以下使用 CPU 双精度。':'使用研究目录中的物理初态、锁定清单和 实验记录。复算这项工况的四个网络和三档步长，按所选行列读取结果。';
+ $('fileCommand').textContent=legacy?'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.native_profile '+(model>=2?'../averages/':'../weights/')+stem+'.qlknn ../check-'+stem+'-'+a+'-'+n+' --powers '+(a==='test'?'17 21 23':a)+' --steps '+n+' --backend cpu':
+ 'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.profile_cases "$f" "$f/revised" --case '+a+' --backend cpu --matched';
+}
+prepareNative();
 function draw(){
+ if(page==='native')displayNative();
  if(page==='combined')combination();
  if(page==='trajectory')showTime();
  if(page==='conflict')gradients();
