@@ -567,3 +567,15 @@ python -m four.explorer "$f" "$f/results" "$f/timing" "$f/timing_warm" "$f/event
 run_torax_cpu python -m four.research_models "$p" "$f" "$f/research-models"
 OPENBLAS_NUM_THREADS=1 python "$f/research-models/model_check.py"
 ```
+
+### 加密训练的跨设备检查
+
+等权训练的启动步长对照在 GPU 上完成。如加密的 PCGrad 试验转用 CPU，可独立重做同预算的等权组，检查设备变化对结果的影响。这里直接使用原训练函数，在新目录 `startup_cpu` 保存全部十份等权权重和 160 条预测。自始至终按第 120 次更新比较。不跨设备移动优化器状态，不增加训练顺序的计数。
+
+```bash
+run_torax_cpu python -m four.startup_replica "$p" "$f" train
+run_torax_cpu python -m four.startup_replica "$p" "$f" test
+python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison"
+```
+
+`fits.csv` 列出权重与训练损失的最大绝对差，以及两步内部接受步数不同的更新次数。`eval.csv` 逐项保留训练与推理的启动设置、功率、两端 RMSE、完整性及预测值最大相对差。已完成的等权 GPU 数据仍可按原协议复算。

@@ -8,6 +8,27 @@ from four.adam_device import LAST, SEEDS, labels, proof, source, validate
 
 
 class DisplacementOrder(unittest.TestCase):
+    def test_matched_history_does_not_require_identical_solver_paths(self):
+        import numpy as np
+
+        from four.startup_replica import run_pair
+
+        step = {
+            "power": 18,
+            "update": 1,
+            "start": 20,
+            "steps": [{"accepted": 1}, {"accepted": 1}],
+            "loss": [0.1],
+        }
+        a = (None, {"x": np.array([0.5])}, [step])
+        b = [None, {"x": np.array([0.25])}, [{**step, "steps": [{"accepted": 2}, {"accepted": 1}]}]]
+        change = run_pair(a, b)
+        self.assertEqual(change["parameter_gap"], 0.25)
+        self.assertEqual(change["steps_changed"], 1)
+        b[2][0]["power"] = 20
+        with self.assertRaises(ValueError):
+            run_pair(a, b)
+
     def test_device_is_the_only_difference(self):
         a = {"steps": 120, "env": {"backend": "gpu", "device": "a", "x64": True, "version": "v"}}
         b = {"steps": 120, "env": {"backend": "cpu", "device": "b", "x64": True, "version": "v"}}
