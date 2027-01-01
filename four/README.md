@@ -636,3 +636,11 @@ python -m four.transfer_average_scores "$f" "$work/average-power"
 python -m four.transfer_average_scores "$f" "$work/transfer-averages" --with-cases
 python "$work/transfer-averages/audit_transfer.py"
 ```
+
+在六份模型的功率和工况记录上追加[训练功率校正](TRANSFER_CALIBRATION.zh-CN.md)后，给 `four.explorer` 再加 `--native-files --file-scores "$work/profile80" --transfer-averages "$work/transfer-averages"`。离线页面的“扩充训练”页提供六种组合和四个原生对照。改变物理设置时，六份追加网络只运行过 128 步启动，页面保留这个限制。仅有原四功率时用已追加校正的 `"$work/average-power"`。主模型的校正结果另用 `--offset-scores` 指定。
+
+### 检查训练收益对时间积分的依赖
+
+- [同步后段时刻](PAIRED_CLOCK.zh-CN.md)让两份网络各用独立的原版 TORAX 进程。若同一上限下接受的步长不同，撤回两侧试算，以较短者同时重试。保留额外开销。
+- [改变启动步长后重新校正](CALIBRATION_STEPS.zh-CN.md)只补做训练功率的预测，复用独立的原生复验，分别核对训练剖面、预测剖面和系数的变化。
+- [19 MW 通量重复性](REPEATABILITY.zh-CN.md)逐文件核验相同扫描的 53 项实际输入，再单独改变 MPI 分配方式。保留两组所有输出，不覆盖最初的模拟。
