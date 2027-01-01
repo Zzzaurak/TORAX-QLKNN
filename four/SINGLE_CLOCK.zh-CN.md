@@ -12,3 +12,13 @@
 python -m four.native_profile "$model" "$base" --backend gpu
 python -m four.single_clock "$model" "$base" "$dest" --backend gpu
 ```
+
+## 汇总
+
+```bash
+python -m four.single_clock_scores "$home" "$averages" "$clock_scores" "$summary"
+```
+
+`home/transfer_average/weights` 保存六组原生权重和清单。`averages` 指向 A 和 D 平均文件的目录。`home/transfer_gpu/<key>` 和 `home/single_clock/<key>` 分别对应上文的 `base` 和 `dest`，`key` 依次取 `avgA`、`NoneOld`、`NoneMix`、`OldOld`、`OldMix`、`MixOld`、`MixMix`。`clock_scores` 是先前的两模型同步复算目录。
+
+检查 1 秒对照的设备差。相同后段上限下，先求每个功率右侧减去左侧的差，再对三个复验功率等权平均。同步试算的配对差减独立试算配对差，表示强制时刻一致对两者相对高低的影响。两种方式允许不同的迭代开销。
