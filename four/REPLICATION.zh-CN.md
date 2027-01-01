@@ -50,3 +50,18 @@ python -m four.order_spread "$f" "$f/spread_steps" --joint
 ```
 
 第一条使用主评估中所有固定预算方案，另含不同更新数的主方案与对照（如有）。第二条用 `four.joint_steps` 的两种权重和四种积分规则。细参考与基础参考均检查。输出平均剖面可以用来研究顺序波动，需要运行多条模拟。参数平均只需一次模拟，且混合发生在非线性求解之前。两种平均的效果分别报告。
+
+## 平均模型的跨工况复算
+
+旧功率上观察到平均参数和平均输出的排序不同后，将原定的两套参数平均模型也放到全部十种物理设置中。使用与五个独立顺序相同的 1/8、1/32 秒启动与两种自适应方案。这项补充诊断保留主实验的选择。五条预测先取平均剖面所需的求解开销不能当作单次模型推理。涉及参考网格敏感的时段仍单列。
+
+```bash
+python -m four.order_cases "$f"
+catalog="$f/pooled_cases/catalog.json"
+run_torax_cpu python -m four.forecast "$f/revised" "$f/avgfree" --catalog "$catalog"
+run_torax_cpu python -m four.boundary forecast "$f/revised" "$f/avgbc" --catalog "$catalog"
+python -m four.order_cases "$f" --observed "$f/portion80" --dest "$f/pool_report" \
+  --forecasts "$f"/{locked,locked_adaptive,locked_bc,avgfree,avgbc}
+```
+
+上述命令假设 `locked` 含两种固定启动，`locked_adaptive` 含另外两个控制器。如果 `locked` 已含四种规则就只传一次。输出的 `single` 是逐模型计分后平均，`profile` 是剖面先取平均再计分，`params` 是将逐层参数均值带入求解器后计分。两个均值网络并未参与混合训练或选模。
