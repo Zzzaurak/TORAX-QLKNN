@@ -27,7 +27,7 @@ class SolverToleranceTest(unittest.TestCase):
                     "goal": goal,
                     "calls": [[goal, r, 1] for r in [5, 4, 5]],
                 }
-                for goal in [14, 16]
+                for goal in [14.0, 16.0]
             ],
             "outputs": np.stack(
                 [self.targets * a for a in [1.1, 1.2, 1.1]], axis=1
