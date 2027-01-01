@@ -596,3 +596,5 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 [在 CPU 或 GPU 上直接载入原生权重](NATIVE_PROFILE.zh-CN.md)说明如何用一份文件复算 80 秒，并检查启动步长和后段上限。
 
 [启动阶段的密集评分](STARTUP_TRACE.zh-CN.md)核对稀疏输出时刻、实际共同节点和时间积分是否给出相同判断。
+
+[单模型设置的跨工况复算](PROFILE_CASES.zh-CN.md)对照首顺序与参数平均模型在三档启动步长下的轨迹与计算量。
