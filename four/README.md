@@ -669,3 +669,5 @@ python "$out_full/audit_fit.py"
 [训练容差的机理检查](SOLVER_TOLERANCE.zh-CN.md)使用已存档的 53 组参数，定位个别时间点没有变化的损失跳变。
 
 [牛顿迭代的两种初值](NEWTON_START.zh-CN.md)在同一批固定提案和 80 秒预测上分别检查。
+
+[全部更新的牛顿初值比较](GUESS_COHORT.zh-CN.md)不按原有异常筛选，检查全体 3,600 个起点是否出现新的损失上升。
