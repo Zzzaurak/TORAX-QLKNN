@@ -5,6 +5,7 @@ import unittest
 import numpy as np
 
 from four.paired_clock import PAIRS, solve, verify
+from four.paired_clock_scores import METRICS, summarize
 
 
 class FakeSolvers:
@@ -65,3 +66,19 @@ class PairTests(unittest.TestCase):
         for n in ((64,), (128, 24)):
             with self.assertRaisesRegex(ValueError, "settings"):
                 solve(FakeSolvers(), 21, n, 1.0)
+
+    def test_missing_power_is_not_dropped(self):
+        bank = {}
+        for mw in (17, 19, 21, 23):
+            for tag in ("free", "one", "quarter"):
+                bank["startup", mw, tag] = [
+                    dict.fromkeys(METRICS, value) for value in (mw, 0.75 * mw)
+                ]
+        bank["startup", 23, "quarter"] = None
+        results = summarize(bank, ["startup"])
+        q = {(r["clock"], r["subset"]): r for r in results if r["metric"] == "te_keV"}
+        self.assertAlmostEqual(q["free", "repeat"]["left"], (17 + 21 + 23) / 3)
+        self.assertAlmostEqual(q["one", "repeat"]["percent"], -25.0)
+        self.assertEqual(q["quarter", "validation"]["left"], 19)
+        self.assertEqual(q["quarter", "repeat"]["complete"], 2)
+        self.assertNotIn("percent", q["quarter", "repeat"])
