@@ -549,6 +549,8 @@ run_torax_cpu python -m four.fixed_grid "$f" run
 run_torax_cpu python -m four.fixed_grid "$f" report --dest "$f/fixed_summary"
 ```
 
+完成加密训练的 320 条旧功率预测和上述固定网格实验后，可用[五因素交叉复核](STARTUP_LATER.zh-CN.md)分开比较采样、梯度投影、训练和预测的启动步长、后段上限。每个功率另算 120 条，按原始清单复用 40 条。全部完成后用 `four.later_effects` 对照已有预测的全剖面、子步和三项误差。
+
 [单一参数平均模型的后段步长核对](POOLED_GRID.zh-CN.md)使用相同的十个物理设置，把平均参数后的一次求解与五条预测先平均剖面进行比较。
 
 [相同启动步数的比较](STARTUP_SHAPE.zh-CN.md)在后段上限 1 秒时对照均布、前密、后密三种时序，额外检查均布步数加倍和四倍。在十个设置的固定上限和全交叉结果完成后，可[对照相同代码在两台机器上的步长、迭代与耗时](DEVICE_PATHS.zh-CN.md)。
