@@ -624,3 +624,7 @@ python -m four.apply_offset "$bundle/averages/reference-average.qlknn" \
 ```
 
 该程序验证模型、积分、已完成的预测和评分单元。计算校正时只读已有的原生输出和三个训练功率的校正文件，不调用求解器。新 NPZ 中 `raw`、`linear`、`offset20`、`residual`、`shrink` 均为 41 × 16 × 3。最后一维依次为 Ti、Te、ne，单位 keV、keV、10¹⁹ m⁻³。初始帧保持原值。输出文件须为新路径。四种模型代号和文件名见[逐时数据说明](SERIES.zh-CN.md)。
+
+### 数据扩充后只加载一份网络
+
+[六组平均参数的实际推理](TRANSFER_AVERAGES.zh-CN.md)比较先对每个模型评分、先平均输出剖面、先平均参数再单次求解的差别。保留六种组合的全部五个训练顺序。
