@@ -644,3 +644,14 @@ python "$work/transfer-averages/audit_transfer.py"
 - [同步后段时刻](PAIRED_CLOCK.zh-CN.md)让两份网络各用独立的原版 TORAX 进程。若同一上限下接受的步长不同，撤回两侧试算，以较短者同时重试。保留额外开销。
 - [改变启动步长后重新校正](CALIBRATION_STEPS.zh-CN.md)只补做训练功率的预测，复用独立的原生复验，分别核对训练剖面、预测剖面和系数的变化。
 - [19 MW 通量重复性](REPEATABILITY.zh-CN.md)逐文件核验相同扫描的 53 项实际输入，再单独改变 MPI 分配方式。保留两组所有输出，不覆盖最初的模拟。
+
+### 训练步长与单模型部署的补充对照
+
+- [三因素匹配训练](MATCHED_FIT.zh-CN.md)把 D 分层下的继续预热、PCGrad 与训练时间步交叉。用相同的五组起点和辅助批次，分别做 120 次更新。两段连续推进的梯度可在单张 RTX 4060 Laptop 上分开编译正向和反向。每批在同一训练设置下只做一个或两个模型即可。
+- [单模型独立限步](SINGLE_CLOCK.zh-CN.md)直接在原版 TORAX 中比较四种后段步长，检验共用实际时刻时观察到的效果能否保留。
+- [交叉训练复算包](FIT_PACKAGE.zh-CN.md)在运行完交叉训练的评分命令后生成。下列命令中的 `dest` 指向训练目录，`out_full` 指向包含工况复验的独立评分目录。记录中包含组内轨迹，不随公开代码分发。
+
+```bash
+python -m four.fit_package "$dest" "$out_full"
+python "$out_full/audit_fit.py"
+```
