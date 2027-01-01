@@ -15,6 +15,28 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class DensityEnd(unittest.TestCase):
+    def test_shorter_horizon_is_scored_on_each_series(self):
+        from four.endpoints import endpoints
+
+        values = np.arange(1, 41, dtype=float)
+
+        def rms(x):
+            return float(np.sqrt(np.mean(x**2)))
+
+        row = dict(
+            ne_1e19_m3=rms(values),
+            ne_76_80=rms(values[-3:]),
+            ne_80=values[-1],
+            ne_2_68=rms(values[:34]),
+        )
+        v = endpoints(row)
+        for t in (68, 74, 78, 80):
+            self.assertAlmostEqual(v[t], rms(values[: t // 2]))
+        with self.assertRaises(ValueError):
+            endpoints(dict(row, ne_80=500.0))
+
+
 class NumericArchive(unittest.TestCase):
     def test_interval_failure_is_retained_at_the_next_clean_endpoint(self):
         from four.audit_dataset import intervals

@@ -508,3 +508,23 @@ run_torax_cpu python -m four.freeze "$f" --check-state
 当共享卡忙碌时，可以在同一 CPU 环境按模型拆分评测。`--part 1 3` 表示固定列表以步幅 3 取第 1 份，另外两份分别用 `--part 2 3` 和 `--part 3 3`。编号从 1 开始，同一评测目录的份数保持不变。每份可以单独暂停并续跑。各份结束后再去掉 `--part`，按原命令重新核验所有轨迹并输出完整分数。单份不会写入总结果。分份与整批的目录锁互斥。
 
 `four.adam_control` 支持相同参数，但总是将同一个采样方案和顺序的两种位移对照放在同一份。使用 `--part` 时保留所有顺序和采样方案。全部完成后运行 `four.adam_test`。调整同时执行的份数时注意合计 CPU 和内存，避免在共享队列中积压任务。
+
+## 终点、局部加密与交互式复验
+
+主模型、所有固定更新数的模型与评分轨迹封存后，使用下列命令。密度终点统计固定第 120 次更新。分别截到 68、74、78、80 秒，在每个功率与顺序内先开方，再平均。细网格还会从每帧径向误差独立复算。各采样策略只与相同更新方法的 A 组比较。
+
+```bash
+python -m four.endpoints "$f/robustness" "$f/endpoints"
+run_torax_cpu python -m four.midpoint "$f"
+```
+
+[中段加密](MIDPOINT.zh-CN.md)依赖 `four.joint_steps`，必须与之使用相同的 CPU 环境和控制组。此项旨在诊断时间步影响，不得根据这些旧测试功率重新选模。
+
+`four.explorer` 根据现有数值生成单个离线页面，保留 42 种配方每个功率和时刻的真实复验结果。第一个路径为主实验根目录，随后分别是证据表、两步和预热的积分统计、事件扫描和输出目录。最后两项可选数据依赖完整的参数位移检查与粒子支路结果。每个 `--panel` 传入一个已由 `four.portion_tables` 汇总至其 `summary` 子目录的评分目录，以及相应物理数据的目录。不同时间区间可以来自不同的数值包。
+
+```bash
+python -m four.efficiency "$f/warm_steps" "$f/timing_warm"
+python -m four.explorer "$f" "$f/results" "$f/timing" "$f/timing_warm" "$f/event" "$f/report" \
+  --panel "$f/prefix_scores" "$f/portion" --panel "$f/full_scores" "$f/portion80" \
+  --post "$f/post_test" --particles "$f/particle_timing"
+```

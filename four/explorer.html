@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>输运预测实验图册 · TORAX × QLKNN 7_11</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f7;--paper:#fff;--ink:#162f3e;--muted:#526876;--grid:#d4dfe3;--soft:#eaf0f2;--a:#006f85;--b:#b9520e;--good:#126c53;--bad:#ac3942;--third:#684bad;--blue:#2a65ae;--wash:#d7eef0;--tint:#fcede1;--cap:#e4f2e8}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0a1922;--paper:#102431;--ink:#e3f0f4;--muted:#acc3cc;--grid:#39515f;--soft:#192e3b;--a:#6cdbe7;--b:#ffac6b;--good:#96dfc0;--bad:#ff8c93;--third:#bea7ff;--blue:#8ab9fb;--wash:#164454;--tint:#443125;--cap:#184338}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header,main,footer{max-width:1200px;margin:auto;padding:24px 28px}
+header{display:flex;justify-content:space-between;align-items:end;gap:15px;flex-wrap:wrap;padding-bottom:6px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,3vw,35px);line-height:1.3;letter-spacing:-.025em;font-weight:660}h2{font-size:19px;font-weight:640}h3{font-size:16px}strong{font-weight:650}p{color:var(--muted)}small,.small{font-size:13px;color:var(--muted)}.tiny{font-size:11px}.eyebrow{color:var(--a);font-size:12px;letter-spacing:.12em;font-weight:700;margin-bottom:6px}
+main{padding-top:14px}footer{padding-top:0;color:var(--muted);font-size:13px}.line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.apart{justify-content:space-between}
+nav{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--grid);margin-bottom:18px}
+button,select,input{font:inherit;color:inherit;accent-color:var(--a)}button,select{border:1px solid var(--grid);background:var(--paper);border-radius:7px;padding:7px 11px;min-height:38px;cursor:pointer}button:hover{background:var(--soft)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+nav button{border:0;background:transparent;box-shadow:none;min-height:45px;padding:8px 16px;color:var(--muted);border-radius:4px 4px 0 0}
+nav button[aria-pressed=true]{box-shadow:inset 0 -3px var(--a);color:var(--a);font-weight:650;background:transparent}
+.choices button[aria-pressed=true]{color:var(--a);background:var(--wash);border-color:var(--a);font-weight:650}.choices{display:flex;gap:5px;flex-wrap:wrap}
+.inputs{margin:0 0 14px;display:flex;flex-wrap:wrap;align-items:end;gap:12px 18px}.inputs label{display:grid;gap:4px;color:var(--muted);font-size:13px}.inputs select{color:var(--ink);font-size:14px;max-width:100%}
+.group{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:stretch}.equal{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet{padding:18px 20px;background:var(--paper);border:1px solid var(--grid);border-radius:12px;min-width:0}
+.sheet>p{font-size:13px;margin:6px 0 8px}.pad{margin-top:14px}.legend{display:flex;flex-wrap:wrap;gap:5px 15px;color:var(--muted);font-size:13px;margin:7px 0}
+.legend span:before{content:"";display:inline-block;width:18px;vertical-align:middle;border-top:3px solid var(--color);margin-right:6px}.legend span.dashed:before{border-top-style:dashed}
+.stats{display:flex;align-items:baseline;gap:10px 22px;flex-wrap:wrap;margin:4px 0}.stats strong{font-size:25px;letter-spacing:-.03em}
+.band{font-size:14px;line-height:1.6;background:var(--wash);padding:11px 14px;border-radius:7px;margin-bottom:14px}
+.scrub{display:flex;align-items:center;gap:12px;margin-top:12px}.scrub input{width:100%;min-width:60px}.scrub output{min-width:50px;color:var(--a);font-weight:650;text-align:right}.scrub label{white-space:nowrap}
+.chart{width:100%;min-width:0}.chart svg{display:block;width:100%;overflow:visible;font-family:inherit}.linkPlot{cursor:crosshair;touch-action:pan-y}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}th{text-align:right;color:var(--muted);font-size:12px;font-weight:550}th,td{padding:9px 7px;white-space:nowrap;border-bottom:1px solid var(--grid)}td:first-child,th:first-child{text-align:left;padding-left:2px}tbody tr:last-child td{border-bottom:none}
+.overflow{overflow-x:auto}tr.active>td{background:var(--wash);font-weight:620}
+td button{border:none;min-height:30px;padding:3px 7px;background:transparent}
+.matrix{display:grid;grid-template-columns:minmax(105px,1.25fr) repeat(7,minmax(60px,1fr));gap:4px;min-width:688px;align-items:center;text-align:center;font-size:13px}
+.matrix .col{padding:8px 0;color:var(--muted)}.matrix .row{text-align:left;font-weight:530}.matrix button{font-size:14px;border:0;border-radius:4px;min-height:37px;padding:5px 2px}.matrix button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px;font-weight:750}
+.positive{color:var(--good)}.negative{color:var(--bad)}.subtle{color:var(--muted)}.note{font-size:13px;color:var(--muted);padding:14px 2px 4px;line-height:1.7}
+.btnline{font-size:13px;min-height:30px;border:0;color:var(--a);text-align:left;line-height:1.3;padding:4px 6px}
+button[aria-pressed=true].btnline{font-weight:700;box-shadow:inset 3px 0 var(--a);background:var(--wash)}
+.striprow{display:grid;grid-template-columns:100px minmax(0,1fr) 64px;gap:8px;align-items:center;margin-block:4px}.striprow small{text-align:right}.strip{display:flex;gap:1px}.strip i{height:21px;flex:1;min-width:2px;display:block}
+div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px}.separator{border-top:1px solid var(--grid);margin:12px 0}
+@media(max-width:880px){.group{grid-template-columns:minmax(0,1fr)}header,main,footer{padding-left:17px;padding-right:17px}nav button{padding:8px 10px}}
+@media(max-width:490px){.sheet{padding:14px 12px}header,main,footer{padding-left:10px;padding-right:10px}nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}nav button{font-size:14px;padding:4px 7px}.inputs{gap:10px}.inputs label{flex:1;min-width:128px}.inputs select{width:100%}.striprow{grid-template-columns:81px minmax(0,1fr) 52px;gap:4px}.btnline,.striprow small{font-size:12px}.stats strong{font-size:22px}h2{font-size:17px}.chart{font-size:12px}.choices button{padding-left:9px;padding-right:9px}.strip{gap:0}.inputs select{font-size:16px}}
+@media(pointer:coarse){button,select,.matrix button,.btnline{min-height:44px}input[type=range]{height:36px}}
+[hidden]{display:none!important}.axis{display:flex;justify-content:space-between;margin:3px 72px 0 108px;font-size:12px;color:var(--muted)}
+.minihead{margin:7px 0 4px;font-weight:530;font-size:13px;color:var(--muted)}
+@media(max-width:490px){.axis{margin:3px 56px 0 85px}.inputs{align-items:end}.striprow{grid-template-columns:82px minmax(0,1fr) 55px}.btnline{padding:5px 1px}.choices{gap:3px}.choices button{font-size:14px}.matrix .row{position:sticky;left:0;background:var(--paper);padding:7px 0}.matrix button{font-size:13px}}
+@media(max-width:570px){
+ .eyebrow{font-size:11px;letter-spacing:.05em}
+ #regime table,#kernelTable table,#adamTable table{font-size:12px;table-layout:fixed}
+ #regime :is(td,th),#kernelTable :is(td,th),#adamTable :is(td,th){white-space:normal;overflow-wrap:anywhere;padding:9px 2px}
+ #regime :is(th,td):first-child{width:34%}#regime :is(th,td):last-child{width:16%}
+ #regime :is(td,th):nth-child(2),#regime :is(td,th):nth-child(3){width:25%}
+ .overflow{position:relative}.overflow table:not(#regime table) td,.overflow table:not(#regime table) th{font-size:12px}
+ .overflow :is(td,th):first-child{position:sticky;left:0;background:var(--paper)}
+ .overflow tr.active td:first-child{background:var(--wash)}
+ #gainTable :is(td,th){padding:8px 4px}
+ #projectTable :is(th,td),#ruleTable :is(th,td){padding:8px 5px}
+ #projectTable th,#ruleTable th,#gainTable th{font-weight:550}
+}
+</style>
+<header>
+<div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
+<h1>温度与密度的预测误差</h1></div>
+<div class="small">模拟时长 80 秒　·　每 2 秒评分　·　5 个配对顺序</div>
+</header>
+<main>
+<nav id="tabs" aria-label="实验主题">
+<button data-for="trajectory" aria-pressed="true">01　训练窗口</button>
+<button data-for="conflict" aria-pressed="false">02　任务梯度</button>
+<button data-for="integrate" aria-pressed="false">03　时间积分</button>
+<button data-for="regime" aria-pressed="false">04　工况迁移</button>
+<button data-for="particle" id="particleTab" aria-pressed="false">补充　末帧影响</button>
+</nav>
+<section id="trajectory">
+<div class="inputs">
+<label>采样方式<select id="sampler"></select></label><label>更新方法<select id="method"></select></label>
+<label>测试功率<select id="power"><option>17</option><option selected>21</option><option>23</option></select></label>
+<div class="choices" id="field"></div>
+</div>
+<div id="overview" class="band" aria-live="polite"></div>
+<div class="group">
+<article class="sheet">
+<h2 id="errTitle">分时误差</h2>
+<div id="errLegend" class="legend"></div>
+<div id="timeChart" class="chart linkPlot"></div>
+<div class="line apart"><h3>剖面监督次数</h3><small>3 个训练功率合计，5 个顺序平均</small></div>
+<div id="exposure" class="chart linkPlot"></div>
+<div class="scrub"><label for="time">评分时刻</label><input type="range" id="time" min="2" max="80" step="2" value="20"><output id="selectedTime" for="time"></output></div>
+<p id="without" aria-live="polite"></p>
+</article>
+<article class="sheet">
+<h2 id="radTitle">径向剖面</h2>
+<div id="profileLegend" class="legend"></div>
+<div id="profileChart" class="chart"></div><h3 id="biasTitle">预测偏差</h3>
+<div id="biasChart" class="chart"></div><p id="frameRead" aria-live="polite"></p>
+</article>
+</div>
+<article class="sheet pad"><div class="line apart titleRow"><h2>42 组等预算对比</h2>
+<small id="gridUnit"></small></div><p>单元格是五个顺序的均值，选择后同步更新曲线。青绿色表示相对 A 等权降低，暖红色表示升高。</p>
+<div class="overflow"><div class="matrix" id="matrix"></div></div>
+<p class="pad" id="seedRead"></p></article>
+<article class="sheet pad" id="cuts" hidden>
+<h2>把密度评分提前结束</h2><p id="cutHint"></p>
+<div class="overflow" id="cutTable"></div>
+</article>
+<p class="note" id="locked"></p>
+<p class="note">本页曲线和表格固定第 120 次更新。在 0.25 ≤ ρ &lt; 0.90 的 16 个网格单元按体积计算均方误差。全程 RMSE 在 40 个时刻求均值后开方。训练监督次数不含局部通量批次。</p>
+</section>
+<section id="conflict" hidden>
+<div class="inputs"><label>训练窗口<select id="gsampler"></select></label><label>物理量配对<select id="pair"><option value="en">电子温度 × 密度</option><option value="ie">离子温度 × 电子温度</option><option value="in">离子温度 × 密度</option></select></label></div>
+<div id="gradRead" class="band" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet"><h2>任务梯度的负余弦比例</h2><p>原始梯度与处理后的梯度，共 5 × 120 次更新</p>
+<div id="gradLegend" class="legend"></div><div id="gradChart" class="chart"></div></article>
+<article class="sheet"><h2>Adam 位移对应的上升方向</h2><p>局部一阶判断。动量、通量正则项和逐参数步幅都会改变最终方向。</p>
+<div id="adamTable" class="overflow"></div></article>
+</div>
+<article class="sheet pad"><h2>预热起点的 117 个训练窗口</h2><p>每个位置是一个两步窗口，横轴为起点时间（秒）。零线以下表示两项梯度夹角大于 90°。</p>
+<div class="legend" id="warmLegend"></div><div id="warmChart" class="chart"></div></article>
+<article class="sheet pad" id="project"><h2>约束实际位移后，当前窗口的损失会增加吗？</h2><p>在同一参数点比较两条等长更新，分别沿原 Adam 方向和投影方向重算物理损失。</p><div id="projectTable" class="overflow"></div></article>
+</section>
+<section id="integrate" hidden>
+<div class="inputs"><label>固定权重<select id="weight"><option value="0">上轮两步联合</option><option value="1">配对预热</option></select></label><label>时间步设置<select id="rule"></select></label><label>功率<select id="stepPower"><option>17</option><option>21</option><option selected>23</option></select></label><div class="choices" id="timeField"></div></div>
+<div id="costRead" class="band" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet"><h2>三功率平均误差与调用数</h2><p id="scatterNote"></p><div id="costLegend" class="legend"></div><div id="costChart" class="chart"></div></article>
+<article class="sheet"><h2 id="oneTimeTitle">分时误差</h2>
+<div id="stepLegend" class="legend"></div><div id="stepTrace" class="chart"></div><p class="minihead">各 2 秒区间内的求解调用次数</p><div id="stepCounts" class="chart"></div></article>
+</div>
+<article class="sheet pad" id="joint"><h2 id="jointTitle">本轮两套权重的积分复验</h2>
+<p>按上方功率与物理量切换。两组均为五个训练顺序的平均，使用各自已锁定的权重。下表每行对齐相同积分规则。</p>
+<div id="jointTable" class="overflow"></div></article>
+<article class="sheet pad"><h2>23 MW 第 24 秒对权重和步长的敏感性</h2>
+<p>从逐点预热到上轮联合训练权重之间等距取 17 点。每条轨迹先自由推进到 20 秒，再比较原生回退与区间加密。</p>
+<div class="legend" id="pathLegend"></div><p class="minihead">第 24 秒电子温度 RMSE / keV</p><div id="interp" class="chart"></div><p class="minihead">原生方案第 20 至 22 秒接受步数</p><div id="substep" class="chart"></div><p class="small">横轴为权重插值比例，0 是逐点预热，1 是上轮两步正式权重。</p></article>
+<article class="sheet pad"><div class="line apart titleRow"><h2>全部时间步方案</h2><small>按三个测试功率的平均调用次数排列</small></div><div id="ruleTable" class="overflow"></div></article>
+<p class="note">速度控制使用上一个已接受状态的变化率。误差控制比较一个整步和两个半步，全额计入试算与拒步。细轨迹按实际时间加权，模拟曲线在相邻接受状态间线性插值。不同机器的并行负载会影响墙钟时间。</p>
+</section>
+<section id="regime" hidden>
+<div class="inputs"><label>评分范围<select id="horizon"></select></label><label>物理工况<select id="case"></select></label><label>参考网格<select id="level"></select></label><label>积分规则<select id="regimeStep"><option value="resolved">1/8 秒</option><option value="short">1/32 秒</option></select></label><div id="regimeField" class="choices"></div></div>
+<div class="band" id="caseRead" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet"><h2>逐段时间细化检查</h2><p>每格 2 秒。红色表示该段三项相对差的最大值达到或超过 1%。灰色表示只有细网格。右列为选定区间的峰值。</p>
+<div id="intervals"></div><div class="axis" id="taxis"></div>
+<div class="separator"></div><div id="uncertainty"></div></article>
+<article class="sheet"><h2 id="caseTitle">工况预测</h2><p>每条轨迹从各自初态自由推进。功率线性基线只查原训练轨迹。换网格后变化量取绝对值。</p>
+<div id="caseTable" class="overflow"></div></article>
+</div>
+<article class="sheet pad"><h2 id="fluxTitle">同一状态的通量误差</h2><p>在各评分时刻，将实际仿真状态同时送入模型和 QuaLiKiz。数值为训练集尺度下反双曲正弦变换后的均方根误差。切换推理步长不改变这项检查。</p><div class="overflow" id="fluxTable"></div></article>
+<p class="note">只显示实际完成到所选时刻的参考轨迹。不同积分规则按实际运行的模型列出。波形、位置、宽度、初温和初密度属于扩充训练工况。电流、边界匹配、解析几何和磁通初始化按整类留出。时间细化只检查离散解的一致性。4 秒区间只有两个评分点。</p>
+</section>
+<section id="particle" hidden>
+<div class="inputs"><label>冻结主干<select id="kernelModel"><option value="A">A 等权 · 五个顺序</option><option value="D">D 等权 · 五个顺序</option><option value="eight">上轮强化八步</option><option value="average">上轮八步参数平均</option><option value="full">上轮整轨迹</option></select></label>
+<label>前两秒步长上限<select id="kernelStep"><option value="resolved">1/8 秒</option><option value="short">1/32 秒</option></select></label><label>功率范围<select id="kernelSet"><option value="test">测试 · 17、21、23 MW</option><option value="val">验证 · 19 MW</option></select></label></div>
+<div class="band" id="kernelRead" aria-live="polite"></div>
+<div class="group">
+<article class="sheet"><h2>电子密度分时 RMSE / 10¹⁹ m⁻³</h2><div class="legend" id="kernelLegend"></div><div id="kernelChart" class="chart"></div>
+<div class="minihead">对全程平方误差的贡献，正值表示修正有效</div><div class="chart" id="contribution"></div><p>横轴为评分时刻（秒）。按该时刻全部顺序、功率的均方差开方画线。贡献为每帧的平方误差净降幅除以原模型全程平方误差，单位为百分比。</p></article>
+<article class="sheet"><h2>改变评分终点</h2><p>每个顺序、功率先计算时段 RMSE，再求平均。只改变计分范围，不重新训练或改变模型。</p><div class="overflow" id="kernelTable"></div><div class="separator"></div>
+<h3>训练样本与推理输入</h3><p>从三条训练功率各取 70 至 80 秒的 6 帧和 17 个径向面，共 306 行。局部粒子通量修正根据当前十维状态与样本的距离加权，不输入时间或功率。其他物理量仍会通过耦合方程变化。</p></article>
+</div>
+<article class="sheet pad" id="damping"><h2>A 等权主干的修正强度</h2><p>0 为原模型，1 为全量修正。五个顺序按相同规则配对。这里是一项事后敏感性检查。</p><div id="gainTable" class="overflow"></div></article>
+</section>
+</main>
+<footer>TORAX 2.0.0　·　QLKNN 7_11　·　物理量单位为 keV 和 10¹⁹ m⁻³　·　所有误差均越小越好</footer>
+<script type="application/json" id="records">EXPERIMENT_DATA_HERE</script>
+<script>
+'use strict';
+const $=key=>document.getElementById(key);
+const D=JSON.parse($('records').textContent);
+const fields=['离子温度','电子温度','电子密度'],units=['keV','keV','10¹⁹ m⁻³'],codes=['ti_keV','te_keV','ne_1e19_m3'];
+const S={A:'A 原 99 窗',B:'B 全 117 窗',C:'C 末段加权',D:'D 时间分层',E:'E 误差优先',U:'U 均匀有放回'};
+const M={mean:'等权',pcgrad:'PCGrad',gradnorm:'GradNorm',uncertainty:'不确定性',shared:'共享分支',heads:'物理分支',sparse:'随机稀疏'};
+const C={control:'20 MW 对照',wave:'变功率',location:'热源位置',width:'热源宽度',temperature:'初温',density:'初始密度',current:'慢电流爬升',boundary:'匹配密度',circular:'解析几何',jprofile:'磁通初始化'};
+const MC={power:'功率线性',base:'原始 7_11',warm:'逐点预热',original:'上轮正式',reference:'A 等权',primary:'验证选择',NoneOld:'无追加预热 · 旧窗口',NoneMix:'无追加预热 · 混合窗口',OldOld:'旧通量 · 旧窗口',OldMix:'旧通量 · 混合窗口',MixOld:'混合通量 · 旧窗口',MixMix:'混合通量 · 混合窗口',krtail01:'上轮正式 · 粒子修正'};
+const time=Array.from({length:40},(_,i)=>2*(i+1));
+const tone=n=>'var(--'+n+')',fmt=(x,n=5)=>Number.isFinite(x)?x.toFixed(n):'—',pct=x=>fmt(100*x,1)+'%',sign=x=>(x>0?'+':'')+fmt(x,1)+'%';
+const choose=(id,obj,value)=>{const e=$(id);e.replaceChildren(...Object.entries(obj).map(([v,k])=>new Option(k,v)));e.value=value};
+const btn=(label,value,active,action,klass='')=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className=klass;b.setAttribute('aria-pressed',String(value===active));b.onclick=()=>action(value);return b};
+const legend=(name,items)=>{$(name).innerHTML=items.map(([c,t,dash])=>'<span style="--color:'+tone(c)+'" class="'+(dash?'dashed':'')+'">'+t+'</span>').join('')};
+const table=(id,heads,rows)=>{$(id).innerHTML='<table><thead><tr>'+heads.map(v=>'<th scope="col">'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.map(([on,...r])=>'<tr class="'+(on?'active':'')+'">'+r.map(d=>'<td>'+d+'</td>').join('')+'</tr>').join('')+'</tbody></table>'};
+let page='trajectory',field=1,frame=9,stepField=1,regimeField=1;
+const channel=(id,i,fn)=>$(id).replaceChildren(...fields.map((f,j)=>btn(f,j,i,k=>{fn(k);draw()})));
+function plot(id,x,lines,opt={}){
+ const host=$(id),W=Math.floor(host.clientWidth),H=opt.height||230,L=opt.left||48,R=13,T=14,B=28;
+ if(W<80)return;
+ const minX=opt.domain?opt.domain[0]:Math.min(...x),maxX=opt.domain?opt.domain[1]:Math.max(...x);
+ const all=lines.flatMap(s=>[...s.y,...(s.lo||[]),...(s.hi||[])]).concat(opt.bar||[]).filter(Number.isFinite);
+ const yMin=opt.min??Math.min(0,...all),peak=opt.max??Math.max(0,...all),yr=peak-yMin||1;
+ const low=opt.min??(yMin<0?yMin-.07*yr:0),high=opt.max??(peak+.07*yr);
+ const X=a=>L+(W-L-R)*(a-minX)/(maxX-minX||1),Y=b=>T+(H-B-T)*(high-b)/(high-low||1);
+ const text=(x,y,t,anchor='middle',color='muted')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="11.5" fill="'+tone(color)+'">'+t+'</text>';
+ const line=(x0,y0,x1,y1,c='grid',width=1,style='')=>'<line x1="'+x0+'" y1="'+y0+'" x2="'+x1+'" y2="'+y1+'" stroke="'+tone(c)+'" stroke-width="'+width+'" '+style+'/>';
+ let out='<svg height="'+H+'" role="img" aria-label="'+opt.title+'"><title>'+opt.title+'</title>';
+ if(opt.bands)for(const [u,v,c] of opt.bands)out+='<rect x="'+X(u)+'" y="'+T+'" width="'+(X(v)-X(u))+'" height="'+(H-B-T)+'" fill="'+tone(c)+'"/>';
+ const decimals=opt.dec??(yr>=10?0:yr>=1?1:yr>=.15?2:3);
+ let nt=opt.nt??4;
+ for(let i=0;i<=nt;i++){
+  const v=low+(high-low)*i/nt;
+  out+=line(L,Y(v),W-R,Y(v))+text(L-7,Y(v)+4,fmt(v,decimals),'end');
+ }
+ if(low<0&&high>0)out+=line(L,Y(0),W-R,Y(0),'muted');
+ const ticks=opt.ticks||[0,20,40,60,80];
+ ticks.forEach((v,i)=>{if(W<370&&i%2===1&&i!==ticks.length-1)return;out+=text(X(v),H-9,v,i===ticks.length-1?'end':i===0?'start':'middle')});
+ if(opt.bar){
+  const b=Math.max(1,(W-L-R)/(x.length+.5)*.7);
+  opt.bar.forEach((v,i)=>{const h=Y(0)-Y(v),color=opt.signed?(v>=0?'good':'bad'):(opt.color||'a');out+='<rect x="'+(X(x[i])-b/2)+'" y="'+Math.min(Y(v),Y(0))+'" width="'+b+'" height="'+Math.abs(h)+'" fill="'+tone(color)+'"/>'});
+ }
+ const path=(xs,ys)=>ys.map((v,i)=>[X(xs[i]),Y(v)].join(',')).join(' ');
+ for(const s of lines){
+  const xs=s.x||x;
+  if(s.lo)out+='<polygon points="'+path(xs,s.hi)+' '+path(xs.slice().reverse(),s.lo.slice().reverse())+'" fill="'+tone(s.c)+'" opacity=".12"/>';
+  if(!s.dots)out+='<polyline points="'+path(xs,s.y)+'" fill="none" stroke="'+tone(s.c)+'" stroke-linejoin="round" stroke-width="'+(s.width||2.2)+'" '+(s.dash?'stroke-dasharray="5,4"':'')+'/>';
+  if(s.dots||s.point)s.y.forEach((v,i)=>{
+    out+='<circle cx="'+X(xs[i])+'" cy="'+Y(v)+'" r="'+(s.size||3.7)+'" fill="'+tone(s.c)+'"/>';
+  });
+ }
+ if(opt.mark!=null){
+  const v=X(x[opt.mark]);out+=line(v,T,v,H-B,'muted',1,'stroke-dasharray="3,3"');
+  lines.forEach(s=>out+='<circle cx="'+v+'" cy="'+Y(s.y[opt.mark])+'" r="3.8" fill="'+tone(s.c)+'"/>');
+ }
+ host.innerHTML=out+'</svg>';
+ if(opt.pick){
+   host.onclick=e=>{const z=e.clientX-host.getBoundingClientRect().left;
+     const j=x.reduce((best,v,i)=>Math.abs(X(v)-z)<Math.abs(X(x[best])-z)?i:best,0);opt.pick(j)};
+ }
+}
+
+
+const series=(values,k)=>values.map(r=>r[k]);
+const line=(rows,k,c,dash=false,extras={})=>({y:series(rows,k),c,dash,...extras});
+function pickFrame(i){frame=i;$('time').value=String(2+2*i);showTime()}
+function showTime(){
+ const a=$('sampler').value,b=$('method').value,k=a+'/'+b,mw=$('power').value,j=field;
+ channel('field',j,v=>field=v);
+ const chosen=D.models[k],base=D.models['A/mean'],ref=base[mw],target=chosen[mw],measure=fields[j],unit=units[j];
+ $('selectedTime').textContent=time[frame]+' s';
+ const name=a+' · '+M[b];
+ const card=$('overview');
+ const [ls,lm,ln]=D.selection.primary;
+ $('locked').textContent='按 19 MW 预定规则选择的模型为 '+S[ls]+' · '+M[lm]+'，第 '+ln+' 次更新。其三个测试功率的平均'+measure+' RMSE 为 '+fmt(D.selected[j])+' '+unit+'。';
+ const matrix=$('matrix');matrix.replaceChildren();
+ const label=(s,c)=>{const e=document.createElement('span');e.className=c;e.textContent=s;matrix.append(e)};
+ label('采样 / 更新','col');D.methods.forEach(m=>label(M[m],'col'));
+ D.keys.forEach(x=>{
+  label(S[x],'row');
+  D.methods.forEach(y=>{
+    const tag=x+'/'+y,row=D.models[tag],diff=row.complete?row[mw].rmse[j]/ref.rmse[j]-1:0;
+    const cell=btn(row.complete?fmt(row[mw].rmse[j]):'未完成',tag,k,()=>{$('sampler').value=x;$('method').value=y;showTime()});
+    cell.style.background='color-mix(in srgb,'+tone(diff<=0?'good':'bad')+' '+Math.min(35,Math.abs(diff)*360)+'%, var(--soft))';
+    cell.disabled=!row.complete;
+    cell.setAttribute('aria-label',S[x]+' '+M[y]+' '+cell.textContent+' '+unit);matrix.append(cell);
+  });
+ });
+ $('gridUnit').textContent=mw+' MW　·　'+measure+' RMSE / '+unit;
+ const matched=D.models['A/'+b];
+ $('cuts').hidden=j!==2||!matched.complete||!chosen.complete;
+ if(!$('cuts').hidden){
+  $('cutHint').textContent='用同一更新方法（'+M[b]+'），对比 A 原起点和当前采样。每一行都在同一截止时刻重新计算密度 RMSE，单位 10¹⁹ m⁻³。负值表示当前策略误差更小。';
+  const all=(q,i)=>[17,21,23].reduce((s,p)=>s+q[p].density[i]/3,0);
+  const delta=(a,b)=>'<span class="'+(a===b?'':a<b?'positive':'negative')+'">'+sign(100*(a/b-1))+'</span>';
+  table('cutTable',['计至',mw+' MW · A',mw+' MW · '+a,'单功率变化','三功率 · A','三功率 · '+a,'平均误差变化'],[68,74,78,80].map((t,i)=>{
+   const x=matched[mw].density[i],y=target.density[i],a0=all(matched,i),y0=all(chosen,i);
+   return [t===80,t+' 秒',fmt(x),fmt(y),delta(y,x),fmt(a0),fmt(y0),delta(y0,a0)];
+  }));
+ }
+ if(!chosen.complete){card.textContent='这组存在未完成的预测。请切换到其他组。';['timeChart','exposure','profileChart','biasChart','seedRead','frameRead','without'].forEach(id=>$(id).replaceChildren());return}
+ const ratio=100*(target.rmse[j]/ref.rmse[j]-1);
+ const withSign=x=>Math.abs(x)<5e-8?'0':(x>0?'+':'−')+fmt(Math.abs(x),7);
+ $('without').textContent='相对 A 等权，'+time[frame]+' 秒这一帧对全程 RMSE 降幅贡献 '+withSign(target.gains[frame][j])+' '+unit+'。去掉这一帧重算，剩余 39 帧的 RMSE 降幅为 '+withSign(target.omitted[frame][j])+' '+unit+'。正值表示改善。';
+ card.innerHTML='<strong>'+name+'</strong>　'+mw+' MW 全程 '+fmt(target.rmse[j])+' '+unit+'，相对 A 等权 <strong class="'+(ratio<=0?'positive':'negative')+'">'+sign(ratio)+'</strong>。三个测试功率均值 '+fmt(chosen.average[j])+' '+unit+'。';
+ const timeseries=[line(ref.error,j,'b',true),line(target.error,j,'a',false,{lo:series(target.low,j),hi:series(target.high,j)})];
+ $('errTitle').textContent=measure+'分时 RMSE / '+unit;
+ legend('errLegend',[['a',name+' · 浅色为五次范围'],['b','A 等权',true]]);
+ plot('timeChart',time,timeseries,{title:'各评分时刻的体积加权均方根误差',domain:[0,81],height:226,mark:frame,pick:pickFrame});
+ plot('exposure',time,[{y:base.coverage,c:'b',dash:true}],{title:'训练剖面出现次数',height:104,nt:2,dec:0,bar:chosen.coverage,domain:[0,81],min:0,max:Math.max(...chosen.coverage,...base.coverage)+1,mark:frame,pick:pickFrame});
+ const truth=D.true[mw][frame],mean=target.profiles[frame],old=ref.profiles[frame];
+ const data=[line(truth,j,'ink'),line(old,j,'b',true),line(mean,j,'a')];
+ const common={ticks:[0,.25,.5,.75,1],domain:[0,1],bands:[[.25,.9,'soft']]};
+ $('radTitle').textContent=time[frame]+' 秒的'+measure+' / '+unit;
+ legend('profileLegend',[['ink','QuaLiKiz'],['a',name],['b','A 等权',true]]);
+ plot('profileChart',D.rho,data,{...common,title:'三条径向剖面曲线',height:205});
+ const bias=v=>v.map((row,i)=>row[j]-truth[i][j]);
+ $('biasTitle').textContent='预测均值减参考 · 横轴为 ρ';
+ plot('biasChart',D.rho,[{y:bias(old),c:'b',dash:true},{y:bias(mean),c:'a'}],{...common,title:'径向误差',height:125,nt:2});
+ $('frameRead').textContent='灰底为评分区域。当前帧 RMSE 为 '+fmt(target.error[frame][j])+' '+unit+'，ρ = 0.66 处平均偏差为 '+fmt(bias(mean)[16])+' '+unit+'。';
+ $('seedRead').textContent='同一预热起点，五个抽样顺序的 RMSE 依次为 '+target.bySeed.map(q=>fmt(q[j])).join('、')+'。平均覆盖 '+fmt(chosen.windows,1)+' 个不同训练窗口。曲线由每个顺序独立评分后平均，右图显示平均剖面。';
+}
+function gradients(){
+ const a=$('gsampler').value,p=$('pair').value,raw=D.grad.warm,g=m=>D.grad.arms[a+'/'+m],before='full_'+p+'_neg',after='post_'+p+'_neg';
+ const negative=raw.filter(v=>v['full_'+p]<0).length;
+ $('gradRead').innerHTML='预热时全部 117 个训练窗口中有 <strong>'+negative+' 个</strong>为负。'+S[a]+' 的 PCGrad 训练中，负余弦占比从 '+pct(g('pcgrad')[before])+' 变为 '+pct(g('pcgrad')[after])+'。训练统计将小于 −10⁻¹⁰ 的余弦记为负。';
+ legend('gradLegend',[['b','处理前'],['a','处理后']]);
+ const host=$('gradChart'),W=host.clientWidth,L=76,R=51,T=14,h=32,H=255;
+ let out='<svg height="'+H+'" role="img" aria-label="负余弦占比变化">';
+ const X=v=>L+(W-L-R)*v;const label=(x,y,t,anchor='start')=>'<text x="'+x+'" y="'+y+'" font-size="12" text-anchor="'+anchor+'" fill="var(--muted)">'+t+'</text>';
+ D.methods.forEach((m,i)=>{
+  const v=g(m),x0=X(v[before]),x1=X(v[after]),y=T+i*h;
+  out+=label(0,y+4,M[m])+'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/>';
+  out+='<line x1="'+x0+'" x2="'+x1+'" y1="'+y+'" y2="'+y+'" stroke="var(--a)" stroke-width="2"/>';
+  out+='<circle cx="'+x0+'" cy="'+y+'" r="6" fill="var(--b)"/><circle cx="'+x1+'" cy="'+y+'" r="4" fill="var(--a)"/>'+label(W-2,y+4,pct(v[after]),'end');
+ });
+ out+=label(L,H-8,'0%')+label(X(.5),H-8,'50%','middle')+label(W-R,H-8,'100%','end'); host.innerHTML=out+'</svg>';
+ table('adamTable',['方法','离子温度','电子温度','密度'],D.methods.map(m=>[m==='pcgrad',M[m],...['ti','te','ne'].map(k=>pct(g(m)[k+'_adam_opposed']))]));
+ const powers=[18,20,22],colors=['a','b','third'];
+ legend('warmLegend',powers.map((m,i)=>[colors[i],m+' MW']));
+ const lines=powers.map((m,i)=>({c:colors[i],y:raw.filter(v=>v.mw===m).map(v=>v['full_'+p]),width:1.85}));
+ plot('warmChart',Array.from({length:39},(_,i)=>i*2),lines,{title:'梯度余弦与起点时间',domain:[0,76],ticks:[0,20,40,60,76],min:-1,max:1,dec:1,height:210});
+ const names={ti:'离子温度',te:'电子温度',ne:'电子密度'};
+ $('project').hidden=!D.grad.projection.length;
+ table('projectTable',['任务','配对数','等长方向损失上升','投影方向损失上升','投影损失更低','保留步幅'],D.grad.projection.filter(v=>v.sampler===a).map(v=>[false,names[v.task],v.paired,pct(v.same_length_increase),pct(v.project_increase),pct(v.project_lower),pct(v.length_fraction)]));
+}
+function ruleName(k){
+ const labels={default:'全程 2 s 上限',resolved:'启动 1/8 s',sharper:'启动 1/16 s',short:'启动 1/32 s',fine:'全程 1/8 s',tail:'首尾 1/8 s',half:'全程 1/2 s',fixed1:'启动 1/8 → 1 s',fixed05:'启动 1/8 → 1/2 s',fixed025:'启动 1/8 → 1/4 s',dense:'启动 1/32 → 1/8 s'};
+ if(labels[k])return labels[k];
+ if(k.startsWith('speed'))return '速度 · '+[.5,.25,.125,.0625,.03125,.015625][+k.slice(-1)];
+ return '倍步 · '+[.1,.05,.02,.01,.005,.002,.001][+k.slice(-1)]
+}
+function steps(){
+ const j=stepField,data=D.timing[+$('weight').value].filter(v=>v.complete).sort((a,b)=>a.calls-b.calls);
+ channel('timeField',j,v=>stepField=v);
+ const key=$('rule').value||'speed4',on=data.find(z=>z.name===key)||data[0];
+ choose('rule',Object.fromEntries(data.map(v=>[v.name,ruleName(v.name)])),on.name);
+ const mw=$('stepPower').value,base=data.find(z=>z.name==='resolved'),unit=units[j],k=codes[j];
+ $('costRead').innerHTML='<strong>'+ruleName(on.name)+'</strong>　三个功率平均 '+fmt(on[k])+' '+unit+'，相对启动 1/8 s '+sign(100*(on[k]/base[k]-1))+'。平均调用 '+fmt(on.calls,1)+' 次，内层迭代 '+fmt(on.inner,1)+' 次。';
+ $('joint').hidden=!D.lockedSteps?.length;
+ if(D.lockedSteps?.length){
+  $('jointTitle').textContent=mw+' MW · 本轮权重的'+fields[j]+' RMSE / '+unit;
+  const vals=D.lockedSteps.filter(r=>r.power===+mw);
+  const pairs=vals.filter(r=>r.role==='reference').map(a=>{
+    const b=vals.find(r=>r.role==='primary'&&r.scheme===a.scheme);
+    const diff=(a.n===5&&b.n===5&&a[k]>0)?sign(100*(b[k]/a[k]-1)):'—';
+    const show=v=>v.n===5?fmt(v[k]):v.n+' / 5 完成';
+    return [a.scheme===on.name,ruleName(a.scheme),show(a),show(b),diff,fmt(a.calls,1),fmt(b.calls,1)];
+  });
+  table('jointTable',['积分规则','A 等权','验证选择','误差变化','A 调用','入选调用'],pairs);
+ }
+ const filter=on.name==='default'?data:data.filter(v=>v.name!=='default');
+ const groups=['fixed','speed','double'],colors=['b','a','third'];
+ const dots=groups.map((type,i)=>{
+  const sub=filter.filter(r=>r.family===type);
+  return {c:colors[i],x:sub.map(r=>r.calls),y:sub.map(r=>r[k]),dots:true,size:4}
+ });
+ dots.unshift({c:'ink',dots:true,size:8,x:[on.calls],y:[on[k]]});
+ $('scatterNote').textContent=fields[j]+' RMSE / '+unit+'，横轴为平均调用次数。深色环为选中方案。'+(on.name==='default'?'':'为便于对比，未画全程 2 秒方案。');
+ legend('costLegend',[['b','固定'],['a','速度'],['third','整步与两半步']]);
+ const ys=filter.map(v=>v[k]),lo=Math.min(...ys),hi=Math.max(...ys),mx=Math.ceil(Math.max(...filter.map(v=>v.calls))/200)*200;
+ plot('costChart',[0,mx],dots,{title:'推理成本与误差',domain:[0,mx],ticks:[0,mx/4,mx/2,.75*mx,mx],height:288,min:Math.max(0,lo-(hi-lo)*.14),max:hi+(hi-lo)*.1,dec:4,left:56});
+ $('oneTimeTitle').textContent=mw+' MW · '+fields[j]+' RMSE / '+unit;
+ legend('stepLegend',[['a',ruleName(on.name)],['b','启动 1/8 s',true]]);
+ plot('stepTrace',time,[line(base.traces[mw],j,'b',true),line(on.traces[mw],j,'a')],{title:'分时误差',height:195,domain:[0,81]});
+ const calls=series(on.traces[mw],3);
+ plot('stepCounts',time,[],{title:'每个区间的求解调用数',height:94,bar:calls,max:Math.max(...calls),nt:2,dec:0,domain:[0,81]});
+ const lambda=D.event.map(r=>r.fraction),ticks=[0,.25,.5,.75,1];
+ legend('pathLegend',[['b','原求解路径'],['a','20 至 24 秒加密'],['third','20 至 22 秒接受步数']]);
+ plot('interp',lambda,[{y:D.event.map(v=>v.te24),c:'b',point:true},{y:D.event.map(v=>v.fine_te24),c:'a',point:true}],{title:'第 24 秒电子温度误差与权重插值比例',height:185,ticks,domain:[-.032,1.032]});
+ plot('substep',lambda,[],{title:'第 20 到 22 秒原生方案接受步数',bar:D.event.map(r=>r.steps22),height:90,nt:2,max:2*Math.ceil(Math.max(...D.event.map(v=>v.steps22))/2),dec:0,ticks,color:'third',domain:[-.032,1.032]});
+ table('ruleTable',['设置','调用','内迭代','拒步','40 帧 RMSE','细轨迹 RMSE','23 MW · 24 s 电子温度'],data.map(v=>[v===on,'<button class="btnline" data-id="'+v.name+'">'+ruleName(v.name)+'</button>',fmt(v.calls,1),fmt(v.inner,1),fmt(v.rejected,1),fmt(v[k]),fmt(v[['dense_ti','dense_te','dense_ne'][j]]),fmt(v.te_23_24)]));
+ $('ruleTable').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('rule').value=b.dataset.id;steps()});
+}
+
+
+function regimes(){
+ const j=regimeField,end=+$('horizon').value,options=D.regimes.filter(z=>z.end===end);
+ const r=options.find(z=>z.case===$('case').value)||options.find(z=>z.case==='current')||options[0];
+ const caseName=r.case,unit=units[j];
+ const available=['resolved','short','speed4','double3'].filter(rule=>Object.keys(r.scores).some(k=>k.includes('/'+rule+'/')));
+ const rule=available.includes($('regimeStep').value)?$('regimeStep').value:available[0];
+ choose('regimeStep',Object.fromEntries(available.map(k=>[k,ruleName(k)])),rule);
+ choose('case',Object.fromEntries(options.map(z=>[z.case,C[z.case]])),caseName);
+ const level=r.levels.includes(+$('level').value)?$('level').value:'2';
+ choose('level',Object.fromEntries(r.levels.map(i=>[i,i===2?'细网格':'基础网格'])),level);
+ channel('regimeField',j,v=>regimeField=v);
+ const general=['current','boundary','circular','jprofile'].includes(caseName);
+ const status=r.pass_all?'所选区间通过 1% 检查':r.grid.length?'时间细化超限 · 仅作敏感性分析':'单一网格 · 未完成细化检查';
+ $('caseRead').innerHTML='<strong>'+C[caseName]+'</strong>　'+(general?'整类留出':caseName==='control'?'原训练功率对照':'扩充训练工况')+'　<strong class="'+(r.pass_all?'positive':'negative')+'">'+status+'</strong>　'+(end/2)+' 个评分点，'+options.length+' 个工况可查。';
+ const panel=$('intervals');panel.replaceChildren();
+ options.forEach(v=>{
+  const row=document.createElement('div');row.className='striprow';
+  row.append(btn(C[v.case],v.case,caseName,k=>{$('case').value=k;regimes()},'btnline'));
+  const strip=document.createElement('div');strip.className='strip';
+  strip.setAttribute('role','img');strip.setAttribute('aria-label',C[v.case]+(v.grid.length?'，超限 '+v.grid.filter(z=>z>=.01).length+' 段':'，缺少基础网格'));
+  Array.from({length:end/2},(_,i)=>v.grid[i]).forEach(e=>{const bar=document.createElement('i');bar.style.background=e==null?'var(--grid)':e>=.01?'var(--bad)':'var(--cap)';strip.append(bar)});
+  const number=document.createElement('small');number.textContent=v.grid.length?fmt(100*v.peak,2)+'%':'—';row.append(strip,number);panel.append(row);
+ });
+ $('taxis').innerHTML='<span>0</span><span>'+end/2+'</span><span>'+end+' 秒</span>';
+ const n=r.grid.filter(z=>z>=.01).length;
+ $('uncertainty').innerHTML=r.grid.length?'<h3>粗细参考在评分点上的差异</h3><div class="stats"><strong>'+fmt(r.diff[j])+'</strong>'+unit+'</div><p class="small">有 '+n+' / '+end/2+' 段出现超限，三场相对差最大值位于 '+fmt(r.at_s,3)+' 秒。只检查 2 秒评分点时的最大值为 '+fmt(100*r.peak_output,2)+'%。</p>':'<p>没有同时到达这个终点的两档轨迹。请切换至较短区间查看时间细化结果。</p>';
+ $('caseTitle').textContent=C[caseName]+' · '+fields[j]+' / '+unit;
+ const values=(source,local)=>Object.entries(MC).flatMap(([key,label])=>{
+   const prefix=key+'/'+(local?'local':key==='power'?'linear':rule)+'/';
+   const v=source[prefix+level];
+   if(!v)return [];
+   const x=v.y?.[j],alt=source[prefix+(level==='1'?'2':'1')]?.y?.[j];
+   return [[key==='primary',label,fmt(x),Number.isFinite(x)&&Number.isFinite(alt)?fmt(Math.abs(alt-x)):'—',v.count+' / '+v.total]];
+ });
+ table('caseTable',['模型','RMSE','换网格变化','完成数'],values(r.scores,false));
+ $('fluxTitle').textContent=C[caseName]+' · 同状态的'+['离子热','电子热','粒子'][j]+'通量误差';
+ table('fluxTable',['模型','变换后 RMSE','换网格变化','完成数'],values(r.flux,true));
+}
+function particle(){
+ const key=$('kernelModel').value,method=$('kernelStep').value,subset=$('kernelSet').value;
+ const group=D.particles;
+ const check=r=>r.method===method&&r.subset===subset;
+ const picked=r=>check(r)&&r.trainer===key;
+ const summary=group.parts.find(picked),frames=group.curves.filter(picked).sort((a,b)=>a.t-b.t);
+ const changes=['to74_','to78_',''].map((prefix,i)=>{
+  const a=summary[prefix+'baseline'],b=summary[prefix+'candidate'],ratio=100*(b/a-1);
+  return [i===2,[74,78,80][i]+' 秒',fmt(a),fmt(b),'<span class="'+(ratio<=0?'positive':'negative')+'">'+sign(ratio)+'</span>'];
+ });
+ const val=summary.candidate/summary.baseline-1,cut=summary.to78_candidate/summary.to78_baseline-1;
+ $('kernelRead').innerHTML='加入末段粒子修正，计分到 80 秒时密度误差变化 <strong class="'+(val<=0?'positive':'negative')+'">'+sign(val*100)+'</strong>，只计到 78 秒时变化 <strong class="'+(cut<=0?'positive':'negative')+'">'+sign(cut*100)+'</strong>。';
+ legend('kernelLegend',[['b','原主干',true],['a','加末段修正']]);
+ plot('kernelChart',time,[line(frames,'ref_rms','b',true),line(frames,'alt_rms','a')],{title:'密度误差随时间变化',domain:[0,81],height:205});
+ plot('contribution',time,[],{title:'单帧平方误差贡献百分比',domain:[0,81],bar:frames.map(r=>100*r.scaled_gain),height:142,nt:3,dec:1,signed:true});
+ table('kernelTable',['计分至','原主干','加修正','变化'],changes);
+ $('damping').hidden=key!=='A';
+ if(key==='A'){
+  const rows=group.gains.filter(check);
+  table('gainTable',['增益','2 至 74 秒','2 至 78 秒','2 至 80 秒','全程改善顺序数'],[0,.25,.5,.75,1].map(g=>{
+   const vals=['ne_to_74','ne_to_78','ne_1e19_m3'].map(k=>rows.find(r=>r.metric===k&&r.gain===g));
+   return [g===1,fmt(g,2),...vals.map(v=>fmt(v?.value)),g&&vals[2]?.complete?vals[2].wins+' / 5':'—'];
+  }));
+ }
+}
+function draw(){
+ if(page==='trajectory')showTime();
+ if(page==='conflict')gradients();
+ if(page==='integrate')steps();
+ if(page==='regime')regimes();
+ if(page==='particle')particle();
+}
+choose('sampler',S,'D');choose('method',M,'mean');choose('gsampler',S,'D');
+choose('case',C,'current');
+const periods=Array.from(new Set(D.regimes.map(r=>r.end))).sort((a,b)=>a-b);
+choose('horizon',Object.fromEntries(periods.map(v=>[v,'2 至 '+v+' 秒'])),periods.includes(4)?4:periods[0]);
+$('particleTab').hidden=!D.particles;
+const seedKey=D.selection.primary;if(seedKey[2]===120&&seedKey[0]+'/'+seedKey[1]!=='A/mean'){
+ $('sampler').value=seedKey[0];$('method').value=seedKey[1]
+}
+const nav=Array.from($('tabs').querySelectorAll('button'));
+nav.forEach(b=>{b.setAttribute('aria-controls',b.dataset.for);b.onclick=()=>{
+ page=b.dataset.for;nav.forEach(other=>{
+  const on=b===other;other.setAttribute('aria-pressed',String(on));$(other.dataset.for).hidden=!on;
+ });draw();
+}});
+$('time').oninput=()=>pickFrame(+$('time').value/2-1);
+document.querySelectorAll('select').forEach(e=>e.addEventListener('change',draw));
+let pending;window.addEventListener('resize',()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(draw)});
+draw();
+</script>
+</html>
