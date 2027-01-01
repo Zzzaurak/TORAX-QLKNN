@@ -139,6 +139,26 @@ def count(rows, field, threshold):
     return out
 
 
+def transitions(rows, field, cut):
+    """Report absolute loss changes even for small event classes and zero counts."""
+    groups = {
+        (True, True): "both",
+        (True, False): "lost",
+        (False, True): "added",
+        (False, False): "neither",
+    }
+    selected = {k: [] for k in groups}
+    for r in rows:
+        if r["x_old_complete"] and r["linear_complete"]:
+            key = tuple(r[f"{mode}_{field}_change"] > cut for mode in MODES)
+            selected[key].append(r)
+    totals = count(rows, field, cut)
+    for key, label in groups.items():
+        sub = selected[key]
+        require(len(sub) == totals.get(label, 0), "Unpaired event subgroup")
+        yield {"transition": label, **count(sub, field, cut)}
+
+
 def summaries(rows):
     for method in ARMS:
         group = [r for r in rows if r["method"] == method]
@@ -168,7 +188,13 @@ def summaries(rows):
 def run(base, root):
     rows, proof = gather(base, root)
     agg = list(summaries(rows))
-    require(len(agg) == 144, "Aggregation count")
+    detail = []
+    for method in ARMS:
+        group = [r for r in rows if r["method"] == method]
+        for field, cut in product(CHANNELS, THRESHOLDS):
+            for part in transitions(group, field, cut):
+                detail.append({"method": method, "field": field, "cut": cut, **part})
+    require(len(agg) == 144 and len(detail) == 48, "Aggregation count")
     for r in agg:
         if r["group"] == "all":
             print(
@@ -184,7 +210,11 @@ def run(base, root):
     path = output(root / "summary")
     with exclusive(path):
         files = {}
-        for name, table in (("updates", rows), ("groups", agg)):
+        for name, table in (
+            ("updates", rows),
+            ("groups", agg),
+            ("transitions", detail),
+        ):
             out = path / (name + ".csv")
             dense_table(out, table)
             files[out.name] = sha(out)

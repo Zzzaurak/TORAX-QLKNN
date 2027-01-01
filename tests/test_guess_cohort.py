@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from four.guess_cohort import check
-from four.guess_metrics import count, measurement
+from four.guess_metrics import count, measurement, transitions
 
 
 def trial(v):
@@ -45,6 +45,14 @@ def pair(old, new):
 
 
 class GuessCohortTest(unittest.TestCase):
+    def test_transition_sizes(self):
+        rows = [pair(1.01, 1.2), pair(0.9, 0.95), pair(1.2, 0.93)]
+        groups = {r["transition"]: r for r in transitions(rows, "te", 0.1)}
+        self.assertEqual(groups["both"]["paired"], 0)
+        self.assertNotIn("linear_mean_delta", groups["both"])
+        self.assertAlmostEqual(groups["added"]["linear_mean_delta"], 0.2)
+        self.assertAlmostEqual(groups["lost"]["linear_mean_abs_delta"], 0.07)
+
     def test_cross_tabulation(self):
         records = [
             pair(1.03, 1.02),
