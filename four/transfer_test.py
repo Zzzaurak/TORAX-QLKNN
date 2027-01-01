@@ -85,6 +85,10 @@ def check_trajectory(base, pre, state, seed):
 
 
 def freeze(base, dest):
+    from .rewarm import verify_pair
+
+    for seed in SEEDS:
+        verify_pair(base, seed)
     catalog, verified = {}, {}
     validation = []
     for pre, state in CELLS:

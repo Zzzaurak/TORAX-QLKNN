@@ -44,13 +44,49 @@ def stream(rng, rows: int, count: int):
     ].astype(np.int32)
 
 
+def paired_stream(rng, rows: int, count: int, batch: int):
+    """Visit all rows per pass in both the full control and its retained half.
+
+    Simply dropping the back half of each batch in a shuffled stream can omit
+    rows. Fill one control permutation at a time, choosing its shared positions
+    from rows still unseen in the retained stream. At a retained-pass boundary,
+    draw the start of the next pass from the complement of the finishing rows.
+    This also keeps the control a permutation when rows is not a multiple of
+    the batch width.
+    """
+    require(rows > 0 and count > 0 and batch > 0 and batch % 2 == 0, "Invalid paired stream")
+    unseen = np.ones(rows, dtype=bool)
+    result = np.empty(count, dtype=np.int32)
+    for start in range(0, count, rows):
+        block = result[start : start + rows]
+        shared = (start + np.arange(len(block))) % batch < batch // 2
+        need = int(shared.sum())
+        order = rng.permutation(rows)
+        available = unseen[order]
+        keep = order[available][:need]
+        if len(keep) == need:
+            unseen[keep] = False
+        else:
+            new = order[~available][: need - len(keep)]
+            unseen.fill(True)
+            unseen[new] = False
+            keep = np.concatenate((keep, new))
+        block[shared] = keep
+        spare = np.ones(rows, dtype=bool)
+        spare[keep] = False
+        block[~shared] = order[spare[order]][: len(block) - need]
+    return result
+
+
 def batches(seed, first_size, extra_size, batch):
     """The retained half is bit-identical in both groups. Each pool cycles through permutations."""
     require(
         seed in SEEDS and first_size > 0 and extra_size > 0 and batch in (128, 256), "Batch definition"
     )
     rng = np.random.default_rng(seed + batch + 120)
-    full = stream(rng, first_size, EPOCHS * UPDATES * batch).reshape(EPOCHS, UPDATES, batch)
+    full = paired_stream(rng, first_size, EPOCHS * UPDATES * batch, batch).reshape(
+        EPOCHS, UPDATES, batch
+    )
     other = stream(rng, extra_size, EPOCHS * UPDATES * batch // 2).reshape(EPOCHS, UPDATES, batch // 2)
     mixed = full.copy()
     mixed[:, :, batch // 2 :] = other + first_size

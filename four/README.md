@@ -133,6 +133,8 @@ sbatch --wait --cpus-per-task=12 --time=23:50:00 four/job.slurm mpi \
 
 `ref` 设为所比较的同一组物理运行根目录。`four.physical_data` 重建并检查每一个状态和配对的通量文件，随后 `four.features` 只处理五个扩充工况。保留 19 MW 验证集和主实验训练尺度。
 
+继续预热采用[成对的逐点排列](MIXED_BATCHES.zh-CN.md)。发布测试清单前，逐个顺序重建两套网格的抽样索引，检查每个池的遍历次数和配对样本。修复前的试运行存放在另一个目录。复现本轮扩充时从空的 `rewarm`、`transfer` 和 `transfer_test` 目录开始，不混用两种批次顺序。
+
 ```bash
 ref="$f/ref"
 run_torax_cpu python -m four.physical_data "$ref" "$f/physical"

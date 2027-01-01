@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
 
@@ -11,7 +12,6 @@ import numpy as np
 from multistep.files import ROOT, exclusive, output, read, save_arrays, seal, sha, write
 from multistep.protocol import TRAIN, VAL, require
 from multistep.resources import monitor
-from qlk711.coarse import paired
 from qlk711.flux import Batch, flatten, loss_vector, subset, training
 
 from .design import INITIAL, SEEDS
@@ -20,6 +20,8 @@ from .features import TRAIN_EXTRA, new_block
 
 
 def training_data(old, extra, regime):
+    from qlk711.coarse import paired
+
     raw, val, scale = training(old / "data")
     second = flatten([paired(old / "data", old / "coarse", p)[1] for p in TRAIN], scale)
     added = tuple(len(TRAIN_EXTRA) * 17 * n for n in (3983, 1992))
@@ -40,7 +42,9 @@ def training_data(old, extra, regime):
             require(len(b.x) == size, "Expansion size")
             sets.append(Batch(*(np.concatenate([u, v]) for u, v in zip(old_batch, b, strict=True))))
         raw, second = sets
-        info["extra"] = {f"{k}-{l}": sha(extra / f"{k}-{l}.json") for k in TRAIN_EXTRA for l in (1, 2)}
+        info["extra"] = {
+            f"{k}-{level}": sha(extra / f"{k}-{level}.json") for k in TRAIN_EXTRA for level in (1, 2)
+        }
     else:
         require(regime == "old", "Bad control")
     return (raw, second), val, old_n, added, info
@@ -69,13 +73,24 @@ def compile_epoch(net, tx):
 
 
 def planned(seed, n, m, regime):
+    require(regime in ("old", "mix"), "Unknown continuation pool")
     orders = []
     coverage = []
     for old, new, width in zip(n, m, (256, 128), strict=True):
         ids = batches(seed, old, new, width)[int(regime == "mix")]
         orders.append(ids)
         count = np.bincount(ids.ravel(), minlength=old + (new if regime == "mix" else 0))
-        require(count.min() > 0, "Not all physical rows used")
+        require(
+            len(count) == old + (new if regime == "mix" else 0) and count.min() > 0,
+            "Incomplete physical row coverage",
+        )
+        for pool in (count[:old], count[old:]):
+            if len(pool):
+                require(int(pool.max() - pool.min()) <= 1, "Uneven sampling within a pool")
+        require(
+            count[old:].sum() == (ids.size // 2 if regime == "mix" else 0),
+            "Wrong fraction of additional rows",
+        )
         coverage.append(
             dict(
                 unique=len(count),
@@ -83,9 +98,54 @@ def planned(seed, n, m, regime):
                 smallest=int(count.min()),
                 largest=int(count.max()),
                 extra_examples=int(count[old:].sum()),
+                old_unique=int(np.count_nonzero(count[:old])),
+                extra_unique=int(np.count_nonzero(count[old:])),
+                old_range=[int(count[:old].min()), int(count[:old].max())],
+                extra_range=[int(count[old:].min()), int(count[old:].max())]
+                if regime == "mix"
+                else None,
+                order_sha256=sha256(ids.astype("<i4", copy=False).tobytes()).hexdigest(),
+                retained_sha256=sha256(
+                    ids[:, :, : width // 2].astype("<i4", copy=False).tobytes()
+                ).hexdigest(),
             )
         )
     return tuple(orders), coverage
+
+
+def verify_pair(base, seed):
+    """Recreate schedules before scoring and reject stale or unpaired continuations."""
+    old = read(base / "rewarm/old/setup.json")
+    mix = read(base / "rewarm/mix/setup.json")
+    n = old["training"]["old_rows"]
+    m = mix["training"]["extra_rows"]
+    require(
+        n == mix["training"]["old_rows"] == [302209, 151130]
+        and m == [338555, 169320]
+        and old["training"]["original"] == mix["training"]["original"]
+        and old["training"]["extra_rows"] == [0, 0]
+        and old["extra_code"] == mix["extra_code"]
+        and old["extra_code"]["four/expansion.py"] == sha(ROOT / "four/expansion.py")
+        and old["extra_code"]["four/rewarm.py"] == sha(Path(__file__)),
+        "Mismatched continuation pools",
+    )
+    shared = []
+    for regime, cfg in (("old", old), ("mix", mix)):
+        folder = base / "rewarm" / regime
+        rec = read(folder / f"s{seed}.json")
+        coverage = planned(seed, n, m, regime)[1]
+        require(
+            cfg["regime"] == regime
+            and cfg["initial"] == INITIAL
+            and rec["seed"] == seed
+            and rec["setup"] == sha(folder / "setup.json")
+            and rec["updates"] == EPOCHS * UPDATES
+            and rec["coverage"] == coverage
+            and rec["profiles"] == sha(folder / f"s{seed}_val.npz"),
+            "Continuation coverage or validation changed",
+        )
+        shared.append([item["retained_sha256"] for item in coverage])
+    require(shared[0] == shared[1], "The common half of a minibatch changed")
 
 
 def fit(args, regime):
