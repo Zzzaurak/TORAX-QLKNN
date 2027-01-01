@@ -83,6 +83,10 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 @media(max-width:520px){#offsetTable :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:9px 2px}
 #offsetCard .inputs select{min-height:44px;font-size:16px}}
 #fileCommand{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--soft);padding:12px}
+#fileDetail .compact{table-layout:fixed}
+#fileDetail .compact :is(th,td){padding:9px 1px;font-size:11.5px;letter-spacing:-.02em}
+#fileDetail .compact :is(th,td):first-child{width:22%;white-space:normal}
+#fileDetail .compact .selected{background:var(--wash);font-weight:650}
 @media(max-width:520px){#fileMatrix th:first-child{font-size:12px;width:22%}#fileMatrix button{font-size:11.5px;min-height:44px}
 #native .sheet{padding-left:10px;padding-right:10px}#fileMatrix :is(th,td){padding:4px 1px}#native .inputs label{max-width:100%}}
 </style>
@@ -308,7 +312,7 @@ function plot(id,x,lines,opt={}){
  }
  if(low<0&&high>0)out+=line(L,Y(0),W-R,Y(0),'muted');
  const ticks=opt.ticks||[0,20,40,60,80];
- ticks.forEach((v,i)=>{if(W<370&&i%2===1&&i!==ticks.length-1)return;out+=text(X(v),H-9,v,i===ticks.length-1?'end':i===0?'start':'middle')});
+ ticks.forEach((v,i)=>{if(W<370&&ticks.length>3&&i%2===1&&i!==ticks.length-1)return;out+=text(X(v),H-9,v,i===ticks.length-1?'end':i===0?'start':'middle')});
  if(opt.bar){
   const b=Math.max(1,(W-L-R)/(x.length+.5)*.7);
   opt.bar.forEach((v,i)=>{const h=Y(0)-Y(v),color=opt.signed?(v>=0?'good':'bad'):(opt.color||'a');out+='<rect x="'+(X(x[i])-b/2)+'" y="'+Math.min(Y(v),Y(0))+'" width="'+b+'" height="'+Math.abs(h)+'" fill="'+tone(color)+'"/>'});
@@ -723,7 +727,16 @@ function displayNative(){
  $('fileChange').textContent='横轴为名义启动步数。纵轴按当前范围缩放。'+(cost?'工作量取完整 80 秒。':'仅改变推理步长，数值越低越好。');
  const stem=D.native.files[model];
  $('fileName').textContent=stem+'.qlknn';
- table('fileDetail',['启动上限','Te','积分 Te','Ti','ne','调用','内迭代'],block.map((item,i)=>[j===i,'1/'+singleSteps[i]/2+' 秒',...singleTags.map((_,m)=>show(item,m))]));
+ const detail=$('fileDetail'),labels=['Te','积分 Te','Ti','ne','调用','内迭代'];
+ const limits=singleSteps.map(count=>'1/'+count/2+' 秒');
+ if(detail.clientWidth<555){
+   table('fileDetail',['启动上限',...limits],labels.map((label,m)=>[false,label,...block.map(item=>show(item,m))]));
+   const compact=detail.querySelector('table');
+   compact.className='compact';
+   for(const tr of compact.rows)tr.cells[j+1].classList.add('selected');
+ }else{
+   table('fileDetail',['启动上限',...labels],block.map((item,i)=>[j===i,limits[i],...labels.map((_,m)=>show(item,m))]));
+ }
  $('fileLimit').textContent=legacy?(a==='test'?'三个功率先各自开方，再等权平均。':'')+'原版 TORAX，笔记本 GPU。原功率扫描历史上多次查看。单份结果仅供实际复算，不参与选模。':
  '服务器 CPU，用与导出文件相同的训练参数。参考的两级时间网格差异峰值 '+fmt(view.peak*100,2)+'%。'+(view.passed?'低于 1%，这里只评价前 4 秒。':'已有节点达到或超过 1%，这里仅作网格敏感性比较。');
  $('fileGuide').textContent=legacy?'解压 '+(model>=2?'averages.zip':'weights.zip')+'，从仓库根目录运行。模型路径按实际情况替换，每次改设置请用新目录。以下使用 CPU 双精度。':'使用研究目录中的物理初态、锁定清单和实验记录。复算这项工况的四个网络和三档步长，按所选行列读取结果。';
