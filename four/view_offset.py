@@ -66,6 +66,17 @@ def pack(rows, native):
     return output
 
 
+def check_sources(src, receipts, profiles):
+    """The archive stores transfer evidence separately from the four power paths."""
+    require(set(src["native"]) == set(FILES.values()), "Unexpected native model set")
+    expected = dict(src["native"])
+    if profiles:
+        expected["physical"] = sha(profiles / "proof.json")
+    if "transfer" in src:
+        require(profiles and src["transfer"] == expected["physical"], "Wrong transfer scores")
+    require(expected == receipts, "Native paths differ")
+
+
 def offsets(root, path, profiles, native, table):
     if not path:
         return None
@@ -73,11 +84,7 @@ def offsets(root, path, profiles, native, table):
     verify(path)
     m = read(path / "manifest.json")
     src = m["sources"]
-    require(src["native"] == native["receipts"], "Native paths differ")
-    if "transfer" in src:
-        require(
-            profiles and src["transfer"] == sha(profiles / "proof.json"), "Wrong transfer scores"
-        )
+    check_sources(src, native["receipts"], profiles)
     beta = []
     for k in FILES:
         anchor = path / "anchors" / (k + ".npz")

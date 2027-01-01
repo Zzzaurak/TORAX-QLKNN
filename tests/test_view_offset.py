@@ -1,10 +1,13 @@
 """Viewer compares like quantities and keeps rejected estimates out of the mean."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from four.audit_offsets import required
 from four.view_native import FILES
-from four.view_offset import FIELDS, NUMBERS, pack
+from four.view_offset import FIELDS, NUMBERS, check_sources, pack
+from multistep.files import sha
 
 
 def example(count):
@@ -34,6 +37,26 @@ def example(count):
 
 
 class OffsetView(unittest.TestCase):
+    def test_transfer_proof_is_separate_from_four_power_receipts(self):
+        power = {stem: key for key, stem in FILES.items()}
+        check_sources({"native": power}, power, None)
+        with tempfile.TemporaryDirectory() as folder:
+            profiles = Path(folder)
+            proof = profiles / "proof.json"
+            proof.write_text('{"end":18}')
+            sources = {"native": power, "transfer": sha(proof)}
+            receipts = {**power, "physical": sha(proof)}
+            check_sources(sources, receipts, profiles)
+            self.assertNotIn("physical", power)
+            for wrong in (power, {**receipts, "physical": "other"}, {**receipts, "primary": ""}):
+                with self.assertRaisesRegex(ValueError, "Native paths"):
+                    check_sources(sources, wrong, profiles)
+            with self.assertRaisesRegex(ValueError, "transfer"):
+                check_sources(sources, power, None)
+            proof.write_text('{"end":80}')
+            with self.assertRaisesRegex(ValueError, "transfer"):
+                check_sources(sources, receipts, profiles)
+
     def test_join_and_unweighted_power_average(self):
         for count, total in ((160, 10), (320, 30), (480, 50)):
             n, r = example(count)
