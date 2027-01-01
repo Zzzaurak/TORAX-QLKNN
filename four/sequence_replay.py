@@ -34,6 +34,7 @@ from .freeze import dense_table
 from .probe_fortran import fluxes
 from .revisit import compare
 
+RANKS = 17
 RUNS = {
     "forward1": (1, 2, 3, 4, 5, 6),
     "forward2": (1, 2, 3, 4, 5, 6),
@@ -49,7 +50,7 @@ def controls(local, remote, driver):
     require(
         sha(a / "setup.json") == sha(b / "setup.json")
         and read(a / "setup.json")["driver"] == driver
-        and read(a / "setup.json")["ranks"] == 17,
+        and read(a / "setup.json")["ranks"] == RANKS,
         "Different source",
     )
     for i in range(1, 7):
@@ -74,6 +75,13 @@ def controls(local, remote, driver):
     return saved
 
 
+def configure(args):
+    """Use the same rank count for TORAX input construction and the persistent driver."""
+    args.power = 19
+    args.cores = RANKS
+    args.recorded_transport = args.recorded_flux = args.use_archived = False
+
+
 def run(args):
     sys.path.insert(0, str(ROOT / "tools"))
     from check_qualikiz import require_mpi
@@ -81,9 +89,8 @@ def run(args):
     from replay_reference import prepare_driver
     from run_stage import isolated_torax
 
-    args.power = 19
-    args.recorded_transport = args.recorded_flux = args.use_archived = False
-    require_mpi(17)
+    configure(args)
+    require_mpi(args.cores)
     driver = sha(args.build / "qlk_repeat")
     samples = controls(args.local, args.remote, driver)
     archive = REF / "19MW/torax_states_2s.pkl"
@@ -108,7 +115,7 @@ def run(args):
                 remote=sha(args.remote / "19MW/FF-64/done.json"),
                 code=sha(Path(__file__)),
                 runs=RUNS,
-                ranks=17,
+                ranks=args.cores,
                 driver=driver,
                 state=sha(archive),
             ),
@@ -117,7 +124,7 @@ def run(args):
         inputs = {}
         outputs = {}
         for name, sequence in RUNS.items():
-            worker = engine.Worker(17)
+            worker = engine.Worker(args.cores)
             try:
                 for j, i in enumerate(sequence, 1):
                     plan = deepcopy(initial)
