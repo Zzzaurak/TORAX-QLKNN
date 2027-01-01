@@ -32,3 +32,17 @@ python -m four.matched_fit "$p" "$f" "$expanded" "$dest" --training deployed --s
 ```bash
 python -m four.fit_check "$f" "$expanded" "$dest"
 ```
+
+## 平均权重、原生运行与汇总
+
+```bash
+python -m four.fit_export "$p" "$dest"
+python -m four.fit_forecast "$dest" --case 19 --backend gpu
+python -m four.fit_forecast "$dest" --case control --reference "$f/revised" --backend gpu
+python -m four.fit_forecast "$dest" --native original-old-mean --backend gpu
+```
+
+- 导出时指定 CPU 后端。只在第 120 次更新的五份同构参数间做等权算术平均。用 19 MW 参考输入比较训练网络、NumPy 版本和原生文件，分别核对八个原始输出和三种总通量。逐点核对结果不进入选模。
+- 功率参数依次为 19、17、21、23。每组功率运行 40 个成员和 8 个平均模型，初态之后不再读取参考作为输入。以 2 秒间隔的输出计算三种量的体积加权 RMSE，再平均功率。另列按参考密集时间网格积分的 Te 误差。模型参数平均与各自误差平均可能不同。
+- 物理设置参数依次为 `control`、`wave`、`location`、`width`、`temperature`、`density`、`current`、`boundary`、`circular`、`jprofile`。每项运行 8 个平均模型。最后四个设置的逐点和剖面监督均未参与这组训练。恢复物理输入时核对几何和 0 秒状态。
+- 原生复算参数依次取 `original` 或 `deployed`、`old` 或 `mix`、`mean` 或 `pcgrad`，用短横线连接。每份原生文件在未修改的 TORAX 中独立复算四个功率，固定启动上限 1/64 秒及后续 1 秒。统计 32 组原生运行和可训练接口的预测差异、接受时刻、求解迭代与分数差。
