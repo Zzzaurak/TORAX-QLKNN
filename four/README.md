@@ -598,3 +598,5 @@ python -m four.startup_replica "$p" "$f" compare --report "$f/startup_comparison
 [启动阶段的密集评分](STARTUP_TRACE.zh-CN.md)核对稀疏输出时刻、实际共同节点和时间积分是否给出相同判断。
 
 [单模型设置的跨工况复算](PROFILE_CASES.zh-CN.md)对照首顺序与参数平均模型在三档启动步长下的轨迹与计算量。
+
+[扩充训练对积分步长的敏感性](TRANSFER_STEPS.zh-CN.md)保持 30 份参数不变，再用两档加密规则检查原功率扫描。
