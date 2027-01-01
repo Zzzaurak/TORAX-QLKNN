@@ -628,3 +628,11 @@ python -m four.apply_offset "$bundle/averages/reference-average.qlknn" \
 ### 数据扩充后只加载一份网络
 
 [六组平均参数的实际推理](TRANSFER_AVERAGES.zh-CN.md)比较先对每个模型评分、先平均输出剖面、先平均参数再单次求解的差别。保留六种组合的全部五个训练顺序。
+
+在完成六个原生模型时可先核查原功率组。物理工况全部补齐且生成两档 80 秒参考后，另用空目录输出完整包。解压后核对 `audit_transfer.py` 只需 Python 3.11 以上和 NumPy。
+
+```bash
+python -m four.transfer_average_scores "$f" "$work/average-power"
+python -m four.transfer_average_scores "$f" "$work/transfer-averages" --with-cases
+python "$work/transfer-averages/audit_transfer.py"
+```
