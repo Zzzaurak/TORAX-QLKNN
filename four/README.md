@@ -77,6 +77,8 @@ PY
 
 ## 按时间拆分 RMSE 差值
 
+主实验完成时可用 `python -m four.outcomes "$f" "$f/outcomes"` 导出[独立复算包](OUTCOMES.zh-CN.md)。运行 `python "$f/outcomes/audit_outcomes.py"`，仅需 NumPy 就能重算全部 19 MW 验证分数、选择与后续复验结果。该程序要求主实验每项均成功完成，遇到失败即停止。含组内模拟输入与预测的数值文件请保留在单独目录。
+
 补充核对使用 `python -m four.contributions "$f" "$f/contributions"`。它复读正式评估的完整轨迹。每个功率、每个训练顺序和每个物理量分别算 40 帧的 RMSE。若两种方法的逐帧体积加权均方误差是 a 和 b，全程误差是 A 和 B，则单帧对 A − B 的贡献为 (a − b) / [40 (A + B)]。两边都完美时贡献为零。每条轨迹的贡献加和后等于其 RMSE 差，再依次平均功率和训练顺序。正值表示新方法降低误差。此处的符号与 `contrasts.csv` 的 `difference` 相反。
 
 在 `bands.csv` 中，六段依次为 2 秒、4–20 秒、22–68 秒、70–74 秒、76–78 秒、80 秒。`frames.csv` 的 `without_time` 表示只在计分时从各功率去掉同一帧，用其余 39 帧重算的配对差值。轨迹不重启，分析不参与选模。这个加法分解成立于既定预测，不能单凭分段的贡献推断误差最初产生的时刻。

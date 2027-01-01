@@ -15,6 +15,40 @@ from multistep.metrics import Profiles
 from multistep.protocol import TIMES
 
 
+class PortableOutcomes(unittest.TestCase):
+    def test_exact_metric_order_units_and_unscored_cells(self):
+        from four.audit_outcomes import scores
+
+        x = np.zeros((41, 25, 3))
+        x[1:, 6] = [3, 4, 5e19]
+        x[1:, 0] = [900, 900, 900e19]
+        w = np.zeros((41, 25))
+        w[:, 6] = 1.0
+        scales = np.array([3, 4, 5e19])
+        np.testing.assert_allclose(scores(x, scales, w), [1.0, 3.0, 4.0, 5.0])
+        x[0, 16, 1] += 1
+        with self.assertRaises(ValueError):
+            scores(x, scales, w)
+
+    def test_both_guards_precede_minimizing_the_score(self):
+        from itertools import product
+
+        from four.audit_outcomes import METHODS, SAMPLERS, SEEDS, STEPS, pick
+
+        grid = {k: [2, 1, 1, 1] for k in product(SAMPLERS, METHODS, STEPS, SEEDS)}
+        for s in SEEDS:
+            grid["B", "mean", 20, s] = [0.7, 1, 1.1, 1]
+            grid["C", "pcgrad", 40, s] = [0.6, 1, 0.8, 1.1]
+            grid["D", "pcgrad", 60, s] = [0.9, 2, 0.8, 1]
+        base, result, count = pick(grid)
+        self.assertEqual(base, ("A", "mean", 120))
+        self.assertEqual(result, ("D", "pcgrad", 60))
+        self.assertEqual(count, 292)
+        grid.pop(("A", "mean", 0, SEEDS[0]))
+        with self.assertRaises(ValueError):
+            pick(grid)
+
+
 class OrderDispersion(unittest.TestCase):
     def test_subsets_act_on_profiles_before_rmse(self):
         from four.order_spread import subset_errors
