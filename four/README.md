@@ -303,6 +303,8 @@ sbatch --wait --cpus-per-task=2 four/job.slurm mpi python -m four.local_refine \
 
 `--start` 必须对应第一个超限区间的左端点。输出保留逐次谱、区间剖面和 `assessment.json`。
 
+若同初态的 L2 与 L4 仍在任一共同节点达到 1% 的差异，可按[首个超限区间的进一步细化](FIRST_FINER.zh-CN.md)另算 L8。程序先重建首次超限时刻并逐项核验 L4，两个等级都从相同的 L2 起点和多步历史独立推进。
+
 ## 固定时间样本数的局部粒子支路
 
 [局部修正](LOCAL_HEAD.zh-CN.md)使用 306 条训练观测作为固定样本库。在临时的可训练 TORAX 环境中启用。验证和测试分开，运行后保留各自的求解记录。`head_free` 包含全部十个场景，会单独核对启动状态和约束。

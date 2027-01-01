@@ -86,17 +86,24 @@ def binding(reference, case, start, level, cores, driver, fine):
 def verify(reference, folder, case, start, level, fine, truth):
     path = folder / key(case, start, level)
     setup = read(path / "setup.json")
+    expected = binding(reference, case, start, level, setup["cores"], fine["setup"]["driver"], fine)
+    return checked_series(reference, path, expected, fine, truth)
+
+
+def checked_series(reference, path, expected, fine, truth):
+    """Check the actual trajectory and spectra against the specific experiment manifest."""
+    case, start, level = expected["case"], expected["start"], expected["level"]
     meta = read(path / "done.json")
     require(
-        setup == binding(reference, case, start, level, setup["cores"], fine["setup"]["driver"], fine)
+        read(path / "setup.json") == expected
         and meta["setup"] == sha(path / "setup.json")
         and meta["series"] == sha(path / "series.npz")
         and meta["logs"] == sha(path / "status/step_data.jsonl"),
         "Case or diagnostic ledger mismatch",
     )
     z = load_arrays(path / "series.npz")
-    expected = grid(level)
-    window = expected[(expected >= start) & (expected <= start + 2)]
+    times = grid(level)
+    window = times[(times >= start) & (times <= start + 2)]
     np.testing.assert_array_equal(z["t"], window[: len(z["t"])])
     np.testing.assert_array_equal(z["y"][0], truth["y"][0])
     for j, (name, digest) in enumerate(sorted(meta["calls"].items())):
@@ -112,7 +119,7 @@ def verify(reference, folder, case, start, level, fine, truth):
         return None
     first = read(path / "first.json")
     require(
-        first["restart"] == setup["restart"]
+        first["restart"] == fine["anchors"][start]["state"]
         and max(first["rel"]) <= 1e-4
         and first["spectrum"] == fine["calls"][fine["anchors"][start]["index"]],
         "Wrong starting flux",
@@ -151,7 +158,7 @@ def refinement(a, b, truth):
     """Return all-common-node relative stability, separately from the endpoint RMSE."""
     np.testing.assert_allclose(a["t"], b["t"][::2], rtol=0, atol=1e-10)
     np.testing.assert_array_equal(a["y"][0], b["y"][0])
-    # For the five cases, prescribed mesh/volumes are constant in time.
+    # Compare only on a mesh with constant prescribed cell volumes.
     np.testing.assert_allclose(
         truth["volume"], np.broadcast_to(truth["volume"][-1], truth["volume"].shape), rtol=1e-12
     )
@@ -201,11 +208,18 @@ def assess(reference, folder, case, start, level):
 def run(args):
     case, start, level = args.case, args.start, args.level
     root = output(args.dest / key(case, start, level))
-    home = args.base / f"{case}-2"
     fine, _ = targets(args.base, case, start)
     if level > 4:
         prev = assess(args.base, args.dest, case, start, level // 2)
         require(not prev.get("passed", False), "Higher level only for a flagged pair")
+    setup = binding(args.base, case, start, level, args.cores, fine["setup"]["driver"], fine)
+    execute_checked(args, root, fine, setup)
+
+
+def execute_checked(args, root, fine, setup):
+    """Run the same SBDF2 restart kernel for fixed and first-flagged intervals."""
+    case, start, level = setup["case"], setup["start"], setup["level"]
+    home = args.base / f"{case}-2"
     sys.path.insert(0, str(ROOT / "tools"))
     from check_qualikiz import require_mpi
     from replay_reference import prepare_driver
@@ -215,14 +229,19 @@ def run(args):
     args.power = 20
     args.recorded_flux = args.recorded_transport = args.use_archived = False
     driver = sha(args.build / "qlk_repeat")
-    require(driver == fine["setup"]["driver"], "Wrong QuaLiKiz binary")
+    require(
+        driver == fine["setup"]["driver"] == setup["driver"]
+        and args.cores == setup["cores"]
+        and setup["restart"] == fine["anchors"][start]["state"],
+        "Wrong solver, ranks, or restart",
+    )
     with (
         exclusive(root),
         TemporaryDirectory(dir=root) as tmp,
         isolated_torax(Path(tmp), trainable=False),
     ):
         fp = root / "setup.json"
-        seal(fp, binding(args.base, case, start, level, args.cores, driver, fine))
+        seal(fp, setup)
         if (root / "done.json").exists():
             return
         require(not (root / "spectra").exists(), "Preserve interrupted workers separately")
