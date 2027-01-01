@@ -107,6 +107,10 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 #transferCmd{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);font-size:13px;padding:12px}
 #transfer summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
 #transferRows :is(td,th),#transferOffset :is(td,th){white-space:normal;overflow-wrap:anywhere}
+@media(max-width:415px){
+ :is(#transfer,#native) .inputs{display:grid;grid-template-columns:minmax(0,1fr)}
+ :is(#transfer,#native) .inputs label{min-width:0}
+}
 @media(max-width:580px){
  #transfer .sheet{padding:13px 10px}
  #transferMatrix :is(th,td),#transferRows :is(td,th),#transferOffset :is(td,th){font-size:12px;padding:8px 2px}
