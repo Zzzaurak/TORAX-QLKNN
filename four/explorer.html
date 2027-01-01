@@ -89,6 +89,30 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 #fileDetail .compact .selected{background:var(--wash);font-weight:650}
 @media(max-width:520px){#fileMatrix th:first-child{font-size:12px;width:22%}#fileMatrix button{font-size:11.5px;min-height:44px}
 #native .sheet{padding-left:10px;padding-right:10px}#fileMatrix :is(th,td){padding:4px 1px}#native .inputs label{max-width:100%}}
+#transfer .sheet p{overflow-wrap:anywhere}
+#transfer .inputs label{max-width:100%}
+#transferMatrix{margin-top:12px}
+#transferMatrix table{table-layout:fixed}
+#transferMatrix :is(td,th){white-space:normal;text-align:center;padding:8px 3px}
+#transferMatrix th:first-child{text-align:left;color:var(--ink)}
+#transferMatrix button{width:100%;padding-inline:2px;font-weight:600}
+#transferMatrix button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--a);background:var(--wash);color:var(--a)}
+#transferPlot{margin:14px 0}
+.effectLine{display:grid;grid-template-columns:110px 1fr 85px;align-items:center;gap:8px;min-height:38px}
+.effectLine.picked{background:var(--soft);font-weight:650}
+.effectLine span:last-child{text-align:right}
+.effectBar{position:relative;height:26px}
+.effectBar::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:1px;background:var(--muted)}
+.effectBar b{position:absolute;top:7px;height:12px}
+#transferCmd{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);font-size:13px;padding:12px}
+#transfer summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+#transferRows :is(td,th),#transferOffset :is(td,th){white-space:normal;overflow-wrap:anywhere}
+@media(max-width:580px){
+ #transfer .sheet{padding:13px 10px}
+ #transferMatrix :is(th,td),#transferRows :is(td,th),#transferOffset :is(td,th){font-size:12px;padding:8px 2px}
+ #transferMatrix button{font-size:13px}
+ .effectLine{grid-template-columns:90px 1fr 65px;min-height:35px;font-size:12px}
+}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -104,6 +128,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="particle" id="particleTab" aria-pressed="false">补充　末帧影响</button>
 <button data-for="combined" id="mixTab" aria-pressed="false" hidden>补充　步长与训练</button>
 <button data-for="native" id="fileTab" aria-pressed="false" hidden>单模型复算</button>
+<button data-for="transfer" id="transferTab" aria-pressed="false" hidden>扩充训练</button>
 </nav>
 <section id="trajectory">
 <div class="inputs">
@@ -270,6 +295,46 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 </article>
 <details class="sheet pad"><summary>复算所选设置</summary>
 <p id="fileGuide"></p><pre id="fileCommand"></pre>
+</details>
+</section>
+<section id="transfer" hidden>
+<div class="inputs">
+<label>功率或工况<select id="transferCase"></select></label>
+<label id="transferWindow" hidden>参考网格与评分时段<select id="transferGrid"></select></label>
+<label>前 2 秒启动步数<select id="transferN"><option value="64">64 步</option><option value="128" selected>128 步</option><option value="256">256 步</option></select></label>
+<label>比较指标<select id="transferMetric"></select></label>
+<label>比较基准<select id="transferBase"><option value="OldOld">旧通量 · 旧窗口</option><option value="avgA">A 等权参数平均</option><option value="primary0">D 首顺序</option></select></label>
+</div>
+<div id="transferRead" class="band" aria-live="polite"></div>
+<div class="group equal">
+<article class="sheet">
+<h2>预热数据与训练窗口</h2>
+<p>每组将五个顺序的参数平均为一份权重。选择表中数值，查看对应模型。数值越低越好。</p>
+<div id="transferMatrix"></div>
+<p id="transferHint"></p>
+</article>
+<article class="sheet">
+<h2 id="transferPlotTitle"></h2>
+<div id="transferPlot"></div>
+<p id="transferCost"></p>
+</article>
+</div>
+<article class="sheet pad"><h2>同样步长下的原生预测</h2>
+<div id="transferRows" class="overflow"></div>
+<p id="transferLimits"></p>
+</article>
+<article id="transferCorrection" class="sheet pad">
+<h2>只校正输出剖面</h2>
+<p>三项训练功率确定修正量。校正只作用于评分区，不改变通量和时间推进。</p>
+<div class="inputs">
+<label>校正比较指标<select id="transferField"><option value="0">电子温度 Te</option><option value="1">离子温度 Ti</option><option value="2">电子密度 ne</option></select></label>
+<label id="transferRef">功率扫描的评分参考<select id="transferLevel"><option value="2">原细网格</option><option value="1">原基础网格</option></select></label>
+</div>
+<div id="transferOffset" class="overflow"></div>
+<p id="transferOffsetNote"></p>
+</article>
+<details class="sheet pad"><summary>复算这份平均权重</summary>
+<p id="transferHow"></p><pre id="transferCmd"></pre>
 </details>
 </section>
 </main>
@@ -744,8 +809,100 @@ function displayNative(){
  'JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.profile_cases "$f" "$f/revised" --case '+a+' --backend cpu --matched';
 }
 prepareNative();
+let chosenTransfer=4,rememberN='128';
+function prepareTransfer(){
+ const t=D.transfer;
+ if(!t)return;
+ $('transferTab').hidden=false;
+ const cases=$('transferCase');
+ for(const o of $('fileCase').options){
+   if(t.values[o.value]||t.values[o.value+'/2/4'])cases.add(new Option(o.textContent,o.value));
+ }
+ for(const [dest,source] of [['transferGrid','fileGrid'],['transferMetric','fileMetric']]){
+   for(const o of $(source).options)$(dest).add(new Option(o.textContent,o.value));
+ }
+}
+function showTransfer(){
+ const t=D.transfer,c=$('transferCase').value,g=$('transferGrid').value;
+ const legacy=Object.hasOwn(t.values,c),picker=$('transferN');
+ if(!legacy&&!picker.disabled){rememberN=picker.value;picker.value='128'}
+ if(legacy&&picker.disabled)picker.value=rememberN;
+ picker.disabled=!legacy;$('transferWindow').hidden=legacy;
+ const n=+picker.value,j=singleSteps.indexOf(n);
+ const sel=legacy?c:c+'/'+g;
+ const metric=+$('transferMetric').value,unit=['keV','keV','keV','10¹⁹ m⁻³','次','次'][metric];
+ const model=t.models[chosenTransfer],base=$('transferBase').value;
+ const baseline=$('transferBase').selectedOptions[0].textContent;
+ const field=singleTags[metric],amount=(val,pos=sel)=>fmt(val,metric<4?6:pos==='test'?1:0);
+ const ix=['reference0','primary0','avgA','avgD'];
+ const label=key=>ix.includes(key)?singleName[ix.indexOf(key)]:key;
+ const get=(k,pos=sel)=>{
+   const main=ix.indexOf(k);
+   const items=main===-1?t.values[pos]:(D.native.powers[pos]||D.native.cases[pos]?.values);
+   return items?.[3*(main===-1?t.models.indexOf(k):main)+j]?.[metric];
+ };
+ const diff=(v,u)=>u>0&&Number.isFinite(v)?100*(v/u-1):null;
+ const percent=d=>Number.isFinite(d)?(d>0?'+':'')+fmt(d,2)+'%':'—';
+ const main=get(model),control=get(base);
+ $('transferRead').textContent=model+' · '+MC[model]+'，'+field+' '+amount(main)+' '+unit+'。相对'+baseline+'变化 '+percent(diff(main,control))+'。';
+ const root=document.createElement('table');
+ root.createTHead().insertRow().innerHTML='<th>逐点预热</th><th scope="col">原窗口</th><th scope="col">混合窗口</th>';
+ const body=root.createTBody();
+ ['无追加','旧通量','混合通量'].forEach((title,i)=>{
+   const row=body.insertRow(),heading=document.createElement('th');
+   heading.scope='row';heading.textContent=title;row.append(heading);
+   for(let p=0;p<2;p++){
+     const id=2*i+p,k=t.models[id],v=amount(get(k));
+     const b=btn(v,id,chosenTransfer,q=>{chosenTransfer=q;showTransfer();$('transferMatrix').querySelector('[aria-pressed=true]').focus({preventScroll:true})});
+     b.setAttribute('aria-label',MC[k]+'，'+field+' '+v+' '+unit);
+     b.dataset.model=k;row.insertCell().append(b);
+   }
+ });
+ $('transferMatrix').replaceChildren(root);
+ $('transferHint').textContent='原窗口取自 18、20、22 MW。混合组用五个新工况替换一半通量样本或一半窗口。全部使用 D 分层采样与等权更新。';
+ const display=legacy?[['19','19 MW 验证'],['17','17 MW'],['21','21 MW'],['23','23 MW'],['test','三功率均值']]:
+     Object.entries(C).map(([key,name])=>[key+'/'+g,name]);
+ const effects=display.map(([pos,name])=>[pos,name,diff(get(model,pos),get(base,pos))]);
+ const span=Math.max(1.e-12,...effects.map(x=>Math.abs(x[2]??0)));
+ $('transferPlotTitle').textContent=field+' 相对'+baseline+'的变化';
+ const plot=$('transferPlot');plot.replaceChildren();
+ for(const [pos,name,value] of effects){
+   const b=document.createElement('div');b.className='effectLine'+(pos===sel?' picked':'');
+   const title=document.createElement('span'),text=document.createElement('span');
+   title.textContent=name;text.textContent=percent(value);
+   const axis=document.createElement('span'),bar=document.createElement('b');
+   axis.className='effectBar';axis.setAttribute('aria-hidden','true');
+   const size=48*Math.abs(value??0)/span;
+   bar.style.left=(value<0?50-size:50)+'%';bar.style.width=size+'%';
+   bar.style.background=tone(value<0?'good':'bad');axis.append(bar);
+   b.append(title,axis,text);plot.append(b);
+ }
+ $('transferCost').textContent='中心线为零，负值表示'+field+'更低。'+(legacy?'19 MW 只作验证，三功率均值按 17、21、23 MW 等权计算。':'图中各项采用相同的网格与评分时段。');
+ table('transferRows',['权重',field+' / '+unit,'相对基准'],[...ix,...t.models].map(k=>[k===model,label(k),amount(get(k)),k===base?'基准':percent(diff(get(k),control))]));
+ const ref=D.native.cases[sel];
+ $('transferLimits').textContent=(legacy?'原功率已多次查看。主实验的四份权重在笔记本 GPU 上运行，六个扩充模型在服务器 CPU 上运行。':'仅比较 128 步启动的服务器预测。参考差异峰值 '+fmt(ref.peak*100,2)+'%。'+(ref.passed?'共同节点均低于 1%。':'已有节点超限，长时结果用于网格敏感性分析。'))+'后段上限为 1 秒，求解调用与内迭代计入完整 80 秒。';
+ $('transferCorrection').hidden=n!==128;
+ if(n===128){
+   $('transferRef').hidden=!legacy;
+   const m=+$('transferField').value,scope=c+'/'+(legacy?$('transferLevel').value+'/80':g);
+   const corr=t.calibrated[scope][chosenTransfer],value=k=>corr[k]?.[m];
+   const fields={raw:'未校正',linear:'功率直线',residual:'完整修正',shrink:'缩小修正',offset20:'固定修正'};
+   const cols=['方法',['Te / keV','Ti / keV','ne / 10¹⁹ m⁻³'][m],'相对未校正'];
+   if(legacy)cols.push('相对直线');
+   table('transferOffset',cols,Object.keys(fields).filter(k=>Object.hasOwn(corr,k)).map(k=>{
+     const r=[k==='raw',fields[k],fmt(value(k),6),k==='raw'?'—':percent(diff(value(k),value('raw')))];
+     if(legacy)r.push(k==='linear'?'—':percent(diff(value(k),value('linear'))));
+     return r;
+   }));
+   $('transferOffsetNote').textContent=model+'。'+(legacy?'在训练功率取相邻两点做直线。完整修正再加网络相对直线的偏离，缩小修正保留其中的 '+fmt(100*t.fraction[chosenTransfer][m],2)+'%。17、23 MW 属于外推。':'只检查 20 MW 的逐时残差迁移。使用上方选定的参考与时段。')+'固定修正按每个时刻和单元加回训练工况 20 MW 的参考减预测。';
+ }
+ $('transferHow').textContent=legacy?'解压 transfer-averages.zip 后，在仓库根目录执行。校正另用 calibration 目录下的同名训练文件。':'使用组内实验目录、物理初态与锁定来源。每次计算一个工况中全部六份权重的预测。';
+ $('transferCmd').textContent='JAX_PLATFORMS=cpu JAX_ENABLE_X64=true python -m four.'+(legacy?'native_profile ../transfer-averages/weights/'+model+'.qlknn ../check-'+model+'-'+c+'-'+n+' --powers '+(c==='test'?'17 21 23':c)+' --steps '+n+' --backend cpu':'transfer_average "$f" --case '+c);
+}
+prepareTransfer();
 function draw(){
  if(page==='native')displayNative();
+ if(page==='transfer')showTransfer();
  if(page==='combined')combination();
  if(page==='trajectory')showTime();
  if(page==='conflict')gradients();
