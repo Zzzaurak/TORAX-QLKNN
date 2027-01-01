@@ -20,6 +20,7 @@ from .freeze import read_lock
 from .local_refine import discrepancy
 from .metrics import original, trace
 from .portion import verified
+from .view_adam import contents as adam_contents
 from .view_cross import contents
 
 
@@ -372,6 +373,7 @@ def run(args):
     )
     data.update(
         grad=moments(args.base, args.stats, args.post),
+        displacement=adam_contents(args.base, args.post, table),
         timing=[timing(args.steps), timing(args.warm)],
         lockedSteps=locked_steps(args.base, evidence["lock"]),
         cross=contents(args.base, args.cross, table, evidence["lock"]),
@@ -390,11 +392,15 @@ def run(args):
         dict(
             source=sha(Path(__file__)),
             template=sha(Path(__file__).with_name("explorer.html")),
+            views={
+                name: sha(Path(__file__).with_name(name)) for name in ("view_cross.py", "view_adam.py")
+            },
             output=sha(args.dest / "explore.html"),
             selection=evidence["lock"],
             evaluation=evidence["evaluation"],
             panels=[sha(p / "proof.json") for p, _ in args.panel],
             cross=[sha(p / "audit.json") for p in args.cross],
+            displacement=data["displacement"]["receipts"] if data["displacement"] else [],
         ),
     )
 

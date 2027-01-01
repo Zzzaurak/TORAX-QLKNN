@@ -131,6 +131,21 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <article class="sheet pad"><h2>预热起点的 117 个训练窗口</h2><p>每个位置是一个两步窗口，横轴为起点时间（秒）。零线以下表示两项梯度夹角大于 90°。</p>
 <div class="legend" id="warmLegend"></div><div id="warmChart" class="chart"></div></article>
 <article class="sheet pad" id="project"><h2>约束实际位移后，当前窗口的损失会增加吗？</h2><p>在同一参数点比较两条等长更新，分别沿原 Adam 方向和投影方向重算物理损失。</p><div id="projectTable" class="overflow"></div></article>
+<article class="sheet pad" hidden id="postReview">
+<h2>当前训练窗的改善能保持到 80 秒吗？</h2>
+<p>可使用页首选中的采样方案，或对六种方案取等权平均。阈值只用于统计当前窗口。全程评分固定用第 120 次更新的模型自由推进。</p>
+<div class="inputs">
+<label>比较范围<select id="postGroup"><option value="one">当前采样</option><option value="all" selected>所有采样</option></select></label>
+<label>训练窗损失上升<select id="postThreshold"><option value="0">超过 0%</option><option value="1">超过 0.1%</option><option value="2" selected>超过 1%</option><option value="3">超过 10%</option></select></label>
+<label>预测功率<select id="postPower"><option value="test">三个复验功率</option><option value="19">验证 · 19 MW</option><option value="17">17 MW</option><option value="21">21 MW</option><option value="23">23 MW</option></select></label>
+</div>
+<div class="band" id="postRead" aria-live="polite"></div>
+<div class="group equal">
+<div><h3>同一起点的损失上升次数</h3><div class="overflow" id="postCounts"></div></div>
+<div><h3>独立训练的全程 RMSE</h3><div class="overflow" id="postScores"></div></div>
+</div>
+<p>等长 Adam 组沿自己的方向走与投影组相同的距离。两组从同一份预热参数独立训练，复用等权组抽到的窗口。E 组的 PCGrad 有独立的自适应抽样路径。改善顺序数按每个训练顺序分别计算，先在选定的功率与采样方案内取平均。Te 和 Ti 用 keV，ne 用 10¹⁹ m⁻³。</p>
+</article>
 </section>
 <section id="integrate" hidden>
 <div class="inputs"><label>固定权重<select id="weight"><option value="0">上轮两步联合</option><option value="1">配对预热</option></select></label><label>时间步设置<select id="rule"></select></label><label>功率<select id="stepPower"><option>17</option><option>21</option><option selected>23</option></select></label><div class="choices" id="timeField"></div></div>
@@ -342,6 +357,28 @@ function gradients(){
  const names={ti:'离子温度',te:'电子温度',ne:'电子密度'};
  $('project').hidden=!D.grad.projection.length;
  table('projectTable',['任务','配对数','等长方向损失上升','投影方向损失上升','投影损失更低','保留步幅'],D.grad.projection.filter(v=>v.sampler===a).map(v=>[false,names[v.task],v.paired,pct(v.same_length_increase),pct(v.project_increase),pct(v.project_lower),pct(v.length_fraction)]));
+ displacement(a);
+}
+function displacement(current){
+ const data=D.displacement;
+ $('postReview').hidden=!data;
+ if(!data)return;
+ const a=$('postGroup').value==='one'?current:'all';
+ const cut=+$('postThreshold').value,scope=$('postPower').value;
+ const rows=data.instant[a].map(v=>v[cut]),scores=data.final[a][scope];
+ const methods={mean:'等权',pcgrad:'PCGrad',length:'等长 Adam',projected:'位移投影'};
+ const average=(set,j)=>set?set.reduce((total,r)=>total+r[j],0)/set.length:null;
+ table('postCounts',['物理量','配对','等长','投影','共同'],rows.map((v,j)=>[j===1,fields[j],...v]));
+ table('postScores',['更新方法','Te','Ti','ne'],Object.entries(methods).map(([k,label])=>
+  [k==='projected',label,...[1,0,2].map(j=>fmt(average(scores[k],j),6))]));
+ const [total,scaled,projected]=rows[1];
+ let msg=(a==='all'?'六种采样':S[a])+'在 '+total+' 次 Te 配对中，损失上升超出所选阈值的次数从等长方向的 '+scaled+' 次变为投影方向的 '+projected+' 次。';
+ if(scores.projected&&scores.length){
+  const win=scores.projected.filter((x,i)=>x[1]<scores.length[i][1]).length;
+  const delta=1000*(average(scores.projected,1)-average(scores.length,1));
+  msg+='投影组全程 Te 误差相对等长组变化 '+(delta>0?'+':'')+fmt(delta,3)+' eV，五个训练顺序中 '+win+' 个改善。';
+ }else msg+='缺少完整配对，未汇总这组全程预测。';
+ $('postRead').textContent=msg;
 }
 function ruleName(k){
  const labels={default:'全程 2 s 上限',resolved:'启动 1/8 s',sharper:'启动 1/16 s',short:'启动 1/32 s',fine:'全程 1/8 s',tail:'首尾 1/8 s',half:'全程 1/2 s',fixed1:'启动 1/8 → 1 s',fixed05:'启动 1/8 → 1/2 s',fixed025:'启动 1/8 → 1/4 s',dense:'启动 1/32 → 1/8 s'};
