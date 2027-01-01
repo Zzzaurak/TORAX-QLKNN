@@ -536,7 +536,7 @@ run_torax_cpu python -m four.midpoint "$f"
 
 [中段加密](MIDPOINT.zh-CN.md)依赖 `four.joint_steps`，必须与之使用相同的 CPU 环境和控制组。此项旨在诊断时间步影响，不得根据这些旧测试功率重新选模。
 
-补充比较用[相邻几档步长与错开时段](TIME_SWEEP.zh-CN.md)检查峰值所在区间的敏感性。[固定步长组合](FIXED_GRID.zh-CN.md)则从 2 秒起对后续 78 秒使用同一上限，比较代价和表现。两项均在 `midpoint` 完成后执行。训练步长和 PCGrad 的进一步交叉复验见[加密训练](SHORT_PROJECTION.zh-CN.md)。
+补充比较用[相邻几档步长与错开时段](TIME_SWEEP.zh-CN.md)检查峰值所在区间的敏感性。[固定步长组合](FIXED_GRID.zh-CN.md)则从 2 秒起对后续 78 秒使用同一上限，比较代价和表现。两项均在 `midpoint` 完成后执行。固定后段上限的[跨工况验证](CAP_CASES.zh-CN.md)将十个不同的物理设置分别作为单独批次，并核对前 2 秒的实际接受路径。训练步长和 PCGrad 的进一步交叉复验见[加密训练](SHORT_PROJECTION.zh-CN.md)。
 
 ```bash
 run_torax_cpu python -m four.time_sweep "$f"
