@@ -744,3 +744,21 @@ python four/correction_direction.py "$results/later_calibration" "$work/directio
 ### 物理重启与通量重放的复核
 
 [离线核验](WINDOW_AUDIT.zh-CN.md)说明如何从既有的第 26 秒对照、两秒条件重启和倒序重放中导出纯数值记录。解压组内材料后，只需 NumPy 即可独立检查这三组结果。
+
+### 神经通量交叉替换
+
+[三通道诊断](NEURAL_CHANNELS.zh-CN.md)取两份固定网络，每次只运行一个组合。需要原来的 `weights`、`transfer-averages/weights`、`evaluation` 与 `single_clock`。例中 `weights` 指主模型目录，`warm` 指扩充模型目录，`root` 是新的运行目录。每个组合都从 0 秒推进，固定两种积分设置。例中第一条为第一个训练顺序只替换电子热通量，第二条为扩充模型只替换粒子通量。
+
+```bash
+JAX_PLATFORMS=cuda,cpu XLA_PYTHON_CLIENT_PREALLOCATE=false python -m four.neural_channels "$weights" "$warm" "$root" 0 010 --backend gpu
+JAX_PLATFORMS=cuda,cpu XLA_PYTHON_CLIENT_PREALLOCATE=false python -m four.neural_channels "$weights" "$warm" "$root" warm 001 --backend gpu
+```
+
+首个参数组为 0 至 4 或 `warm`，最后一项取 000、001、010、011、100、101、110、111。三个位置依次为离子热、电子热、粒子。0 取前一份权重，1 取后一份。所有 48 组均完成后汇总。重放与验算均无需再次运行物理模型。
+
+```bash
+python -m four.score_neural "$weights" "$warm" "$root" "$evaluation" "$single_clock" "$results/neural-channels"
+python four/audit_neural.py "$results/neural-channels"
+```
+
+`controls.csv` 将两端重算与原记录核对。`effects.csv` 的正数表示误差减少。单路替换量为 `only_*`，六种替换顺序的平均边际差分别为 `ion`、`electron`、`particle`。`frames.csv` 的 `direct` 直接比较 000 和 111，`path_sum` 逐次计算沿途三次替换后取平均。二者对 40 帧求和都等于总降幅。各次替换所用分母不同，逐帧可有差异。
