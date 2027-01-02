@@ -208,13 +208,12 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 #routePane .inputs :is(label,select){min-width:0;width:100%}
 #routePane .choices{margin:7px 0 11px}
 #routePane .choices button{flex:1 1 auto}
-#routePane .choices .routeBits{font-variant-numeric:tabular-nums}
 #routePane table{table-layout:fixed;width:100%}
 #routePane :is(th,td){padding:7px 4px;white-space:normal;overflow-wrap:anywhere}
 #routePane :is(th,td):first-child{width:26%}
 #routePane .btnline{padding-inline:8px}
 #routePane .scrub{gap:6px}
-#routePane .scrub output{min-width:41px}
+#routePane .scrub output{min-width:51px;white-space:nowrap}
 #routePane #routeDetail{font-variant-numeric:tabular-nums;line-height:1.65;min-height:2.6em}
 #routePane .chart+.minihead{margin-top:12px}
 @media(max-width:900px){
@@ -224,6 +223,8 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 @media(max-width:490px){
  #routePane :is(td,th){font-size:12px;padding:7px 2px}
  #routePane #routeTable :is(th,td):first-child{width:18%}
+ #routePane #routeMarginal :is(td,th):first-child{width:19%}
+ #routePane #routeMarginal :is(td,th){white-space:nowrap;padding:8px 0;font-size:12px}
  #routePane .btnline{padding-inline:5px}
  #routePane .choices button{font-size:13px}
 }
@@ -359,7 +360,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
  <div class="inputs">
   <label>固定权重对<select id="routePair"></select></label>
   <label>功率<select id="routePower"></select></label>
-  <label>启动与后段上限<select id="routeClock"><option value="regular">1/8 秒 → 2 秒</option><option value="compact">1/64 秒 → 0.25 秒</option></select></label>
+  <label>步长上限（秒）<select id="routeClock"><option value="regular">1/8 → 2</option><option value="compact">1/64 → 0.25</option></select></label>
   <label>参考网格<select id="routeGrid"><option value="fine">细网格</option><option value="basic">基础网格</option></select></label>
   <label>误差量<select id="routeField"></select></label>
  </div>
@@ -1489,7 +1490,7 @@ function renderRoute(){
  const title='每两秒计算一次的'+label+'误差';
  const pick=m=>{$('routeAt').value=String(m);renderRoute()};
  legend('routeLegend',items);
- if(lines.length)plot('routeSeries',time,lines,{title,domain:[0,81],mark:i,height:205,pick});
+ if(lines.length)plot('routeSeries',time,lines,{title,domain:[0,81],mark:i,height:205,left:65,pick});
  else $('routeSeries').textContent='当前组合缺少完整轨迹。';
  $('routeTime').textContent=time[i]+' 秒';
  const delta=$('routeDelta');
@@ -1508,7 +1509,7 @@ function renderRoute(){
     $('routeDetail').textContent=time[i]+' 秒，000 为 '+at(0)+'，'+routeMask+' 为 '+at(mask)+' '+unit+
         '。这一帧对全程降幅的贡献为 '+signed(bars[i])+' '+unit+'。';
     $('routeRead').textContent=keys.length+' 对预测，'+label+' RMSE 从 '+fmt(values[0],6)+' 变为 '+
-        fmt(values[mask],6)+' '+unit+'。'+(mask===0?'当前为第一份权重。':('当前组合 '+routeMask+' 相对 000 的降幅为 '+signed(changes[mask])+' '+unit+'。'));
+        fmt(values[mask],6)+' '+unit+'。'+(mask===0?'当前为第一份权重。':('当前组合 '+routeMask+' 相对 000 的误差'+(changes[mask]>0?'减少 ':changes[mask]<0?'增加 ':'变化 ')+fmt(Math.abs(changes[mask]),5)+' '+unit+'。'));
  }else{
     $('routeRead').textContent='当前组合存在未完成轨迹，保留缺项。';
     $('routeDetail').textContent='';delta.textContent='没有成对结果。';
@@ -1523,11 +1524,16 @@ function renderRoute(){
      },'btnline'));
  });
  $('routeCaption').textContent='误差与降幅单位为 '+unit+'。先按每条轨迹独立计算 RMSE，再按所选顺序和功率平均。曲线展示各时刻误差的平均值。内迭代为每条轨迹的平均累计次数。';
- $('routeReading').textContent=marginal?'全程总降幅 '+signed(changes[7])+' '+unit+'。此表始终比较两端权重。':'部分组合缺失，无法分解。';
+ $('routeReading').textContent=marginal?'两份权重的全程误差'+(changes[7]>0?'减少 ':changes[7]<0?'增加 ':'变化 ')+fmt(Math.abs(changes[7]),5)+' '+unit+'。此表始终比较两端权重。':'部分组合缺失，无法分解。';
  $('routeMarginal').hidden=!marginal;
- if(marginal)table('routeMarginal',['通量','单换','平均','最小','最大'],marginal.map((row,k)=>[
-      false,names[k],...row.map(tag)
- ]));
+ if(marginal){
+   const narrow=$('routeMarginal').clientWidth<470;
+   const heading=['通量','单换','平均',...(narrow?['最小 / 最大']:['最小','最大'])];
+   table('routeMarginal',heading,marginal.map((row,k)=>[
+     false,names[k],tag(row[0]),tag(row[1]),
+     ...(narrow?[tag(row[2])+'<br>'+tag(row[3])]:row.slice(2).map(tag))
+   ]));
+ }
 }
 routeViews();
 
