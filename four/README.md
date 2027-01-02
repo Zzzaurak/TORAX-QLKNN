@@ -686,6 +686,14 @@ python four/audit_later.py "$results/later_calibration"
 
 第二行使用已有 1 秒评分作数值复核。输入表由 `profile-offset/scores.csv` 与 `transfer-averages/calibration/scores.csv` 按相同列名合并，使用其中 A 平均和六份扩充模型在原四个功率上的 280 行双网格结果。第三行可在组内材料包解压后用 `python checks/audit_later.py results/later_calibration` 运行，仅需 NumPy。所有拟合值只来自 18、20、22 MW。复核与选择的规则见试验说明。
 
+在同一设备、环境上，若已经用 [predict_caps](PREDICT_CAPS.zh-CN.md) 生成了一条原始预测，还可单独应用本表的同限步校正。以下命令在仓库根目录运行。`run` 指向该条预测的输出目录，`model` 是实际使用的原生文件，输出目标须为新文件。
+
+```bash
+python -m four.apply_later "$model" "$run" "$results/later_calibration" "$work/corrected-later.npz"
+```
+
+该程序核对权重内容、启动方案、功率、后段限步、设备及求解记录。校正时从资料包中只取训练功率数组与网格。输出中 `shrink` 为缩小修正后的 41 × 16 × 3 剖面，`fraction` 依次是 Ti、Te、ne 的保留系数。校正不进入 TORAX。组内材料包的这批校正量来自笔记本 RTX 4060，其他设备可在对应环境用上面的命令重建。
+
 ## 新增验证的运行次序
 
 以下复核使用组内已有的受信任重启状态与权重。命令中的 `f` 是本轮运行目录，`p` 是上一轮 7_11 运行目录，`study` 是三因素试验的已核验模型目录，`results` 是本轮汇总目录。所有输出目录均应在仓库外。实际执行使用相应的 CPU 双精度和 MPI 环境，在独立、低优先级 Slurm 作业中运行。每次只计算一项。先查看他人的任务和排队情况，按可用配额分批提交。
