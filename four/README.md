@@ -226,7 +226,7 @@ run_torax_cpu python -m four.flux_test "$p" "$f" "$ref" "$f/flux_test"
 
 ## 末段重启和通道替换
 
-[条件重启](RESTARTS.zh-CN.md)将参考状态输入与实际部署时的自由推进分开。[逐通道替换](CHANNELS.zh-CN.md)在每个正在演化的状态上调用对应闭合。以下 `old_package` 为上一轮保存的 `recommended` 目录。重新运行请新建目录，完成记录会核对代码和参数摘要。
+[条件重启](RESTARTS.zh-CN.md)将参考状态输入与实际部署时的自由推进分开。[逐通道替换](CHANNELS.zh-CN.md)在每个正在演化的状态上调用对应闭合。四个功率的三档轨迹都完成后，可以用[同网格通量对照](CHANNEL_PATHS.zh-CN.md)分别检查前一秒、后一秒、全段与 80 秒的电子温度误差，核对密度耦合项。以下 `old_package` 为上一轮保存的 `recommended` 目录。重新运行请新建目录，完成记录会核对代码和参数摘要。
 
 ```bash
 run_torax_cpu python -m four.restarts "$p" "$f/tail_baseline"
