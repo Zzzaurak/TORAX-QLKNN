@@ -740,3 +740,7 @@ python four/correction_direction.py "$results/later_calibration" "$work/directio
 
 - 在基础模型、原生预测、`--offset-scores`、`--transfer-averages` 之外，传入 `--later-calibration "$results/later_calibration"` 可对照 128 步启动下的四种后段上限。图册会核对两个 1 秒档案的对照，分别显示原生、功率直线和训练锚点修正的逐时误差。三功率均值按功率等权，不包含验证功率。
 - 生成[热源位置组合包](LOCATION_BUNDLE.zh-CN.md)后，可在 `--matched-fit` 的完整平均模型包之外传入 `--location-study "$results/location-study"`。核对全部 18 份权重与 14 组数值输入。相互作用曲线先按同一背景求热源移位造成的响应，再减去对照背景的响应。曲线可以切换第 2 秒和第 4 秒，表中绝对误差和相互作用均用两个时刻。这里不使用七功率的输出校正。
+
+### 物理重启与通量重放的复核
+
+[离线核验](WINDOW_AUDIT.zh-CN.md)说明如何从既有的第 26 秒对照、两秒条件重启和倒序重放中导出纯数值记录。解压组内材料后，只需 NumPy 即可独立检查这三组结果。
