@@ -850,3 +850,28 @@ python four/audit_snapshots.py "$results/snapshot-coverage" --write
 [对评分的影响](SAMPLED_SHIFT.zh-CN.md)按原项目的真实接受时刻重算三对 80 秒轨迹。每两秒只改抽样通量，其余内部时刻读取同一份存档系数。144 条既有预测保持不动，检查三场评分及模型比较。
 
 [保持原模型输出](CIRCULAR_PENALTY.zh-CN.md)继续使用相同两批输入和0 至 18 秒与 14 至 18 秒两种窗口，将旧输入的损失权重改为 1、16、256，核对保持原功率精度和改善圆截面能否同时实现。
+
+### 冻结后加热响应
+
+[圆截面加热响应](CIRCULAR_RAMP.zh-CN.md)固定上一项的 `late256_avg` 和未更新起点。分别计算圆截面的两种新加热历史。另外两种起点沿用已有的[响应物理轨迹](POWER_RESPONSE.zh-CN.md)。主指标为上限 1/32 秒下的两路温度误差和响应误差。三种起点、两种驱动、所有权重的预测独立保存。物理作业与预测只共用起始状态和输入。
+
+```bash
+set -e
+new="$f/circular-ramp"
+python -m four.dispatch_build "$f/env/build" "$new/checked" checked
+for drive in up down
+do
+  for level in 8 4
+  do
+    python -m four.circular_ramp "$f/revised" "$f/env/build" "$new" "$drive" "$level"
+  done
+  for branch in circular control current
+  do
+    python -m four.ramp_predict "$p" "$f" "$branch" "$drive" --backend gpu
+  done
+done
+python -m four.ramp_report "$p" "$f" "$results"
+python four/audit_ramp.py "$results/circular-ramp" --weights "$results/circular-penalty"
+```
+
+编译和四项物理作业须在与原重启记录一致的环境中运行，每次物理求解用 12 个 MPI 进程。预测可以分成六个独立短作业。最后的核对还需 `results/response` 中的旧响应数值。
