@@ -10,3 +10,13 @@
 ```bash
 python -m four.input_overlap "$p" "$f/features" "$f/portion80" "$weights/primary.npz" "$dest"
 ```
+
+### 重合行的位置
+
+首次计数发现非初始状态也有完全相同的输入。下面的补充命令在同一训练库中定位这些行，对距离不超过 10⁻⁸ 和 10⁻⁵ 的输入另列时段。每个计数必须与前一步一致。记录查询的时刻、径向面、匹配来源和权重。原功率细网格和扩充双网格的输入行分别核验文件摘要。
+
+```bash
+python -m four.overlap_locations "$p" "$f/features" "$weights/primary.npz" "$dest" "$positions"
+```
+
+`weights/primary.npz` 提供尺度。第一次和第二次必须使用同一文件。此次复算使用相同 7_11 的 OldOld 导出文件。核对[输入重合结果](DATA.zh-CN.md#精确重合与近邻)中的限制后再作解释。
