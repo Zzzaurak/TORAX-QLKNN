@@ -33,7 +33,10 @@ def compare(proof, x, packed_training, keys, t, weights, scale, rows, scope, tre
     label = {"pool": library, "case": power}
     windows = []
     for tag, mask in (("exact", unique), ("e8", close <= 1.0e-8), ("e5", close <= 1.0e-5)):
-        require(int(mask.sum()) == int(scope[tag + "_rows"]), "Overlap count changed")
+        require(
+            int(mask.sum()) == int(scope[tag + "_rows"]),
+            f"{library} {power} {tag} overlap count changed",
+        )
         np.testing.assert_allclose(
             probability[mask].sum(), float(scope[tag + "_mass"]), atol=1.0e-12
         )
@@ -145,6 +148,9 @@ def run(old, extra, weights, summary, dest):
             with np.load(fp, allow_pickle=False) as f:
                 paths.append((name, {"x": f["x"], "t": f["t"]}))
         train = np.concatenate([p["x"].reshape(-1, 10) for _, p in paths])
+        require(
+            len(train) == (453339 if pool == "prior" else 961214), "Incomplete training library"
+        )
         packed = prior.exact_key(train)
         keys = np.unique(packed)
         tree = cKDTree(train / scale, leafsize=24)
@@ -170,7 +176,6 @@ def run(old, extra, weights, summary, dest):
                 )
         del train, packed, keys, tree
         paths.clear()
-        files.clear()
     with exclusive(output(dest)):
         checks = {}
         for k, values in (("matches", rows), ("nearby", cuts), ("alignment", alignment)):
