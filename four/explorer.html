@@ -162,6 +162,29 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 @media(min-width:491px) and (max-width:739px){
   #tabs:has(#responseTab:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+#later table{table-layout:fixed}
+#later :is(th,td){padding:8px 4px;white-space:normal;overflow-wrap:anywhere}
+#later :is(td,th):first-child{width:25%}
+#later .inputs{display:grid;grid-template-columns:1.5fr repeat(4,1fr)}
+#later .inputs label{min-width:0}
+#later .inputs select{width:100%;min-width:0}
+#laterChoices .btnline{min-width:58px;padding-inline:7px}
+#laterPoint{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px}
+#later .choices{margin:8px 0}
+@media(min-width:740px){
+  #tabs:has(#laterTab:not([hidden])){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+  #tabs:has(#laterTab:not([hidden])) button{padding-inline:3px}
+}
+@media(max-width:880px){
+  #later .inputs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #later .inputs label:first-child{grid-column:1/-1}
+}
+@media(max-width:490px){
+  #later .sheet{padding:12px 9px}
+  #later :is(th,td){font-size:12px;padding:7px 2px}
+  #laterChoices .btnline{font-size:12px;padding-inline:3px}
+  #later .scrub{gap:5px;font-size:13px}
+}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -178,6 +201,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="combined" id="mixTab" aria-pressed="false" hidden>补充　步长与训练</button>
 <button data-for="native" id="fileTab" aria-pressed="false" hidden>单模型复算</button>
 <button data-for="transfer" id="transferTab" aria-pressed="false" hidden>扩充训练</button>
+<button data-for="later" id="laterTab" aria-pressed="false" hidden>限步与校正</button>
 <button data-for="jointFit" id="fitTab" aria-pressed="false" hidden>三因素交叉</button>
 <button data-for="response" id="responseTab" aria-pressed="false" hidden>加热响应</button>
 </nav>
@@ -415,6 +439,45 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <div id="fitDetails"></div><p id="fitWins"></p>
 </article>
 <details class="sheet pad"><summary>取用所选的平均模型</summary><p id="fitHelp"></p><pre id="fitCommand"></pre></details>
+</section>
+<section id="later" hidden>
+<div class="inputs">
+<label>网络与预热<select id="laterModel"></select></label>
+<label>后段步长上限<select id="laterLimit"></select></label>
+<label>热功率<select id="laterPower"><option value="17">17 MW</option><option value="19">19 MW 验证</option><option value="21">21 MW</option><option value="23">23 MW</option></select></label>
+<label>参考网格<select id="laterLevel"><option value="2">细网格</option><option value="1">基础网格</option></select></label>
+<label>物理量<select id="laterField"><option value="1">电子温度</option><option value="0">离子温度</option><option value="2">电子密度</option></select></label>
+</div>
+<div class="band" id="laterRead" aria-live="polite"></div>
+<div class="group">
+ <article class="sheet">
+  <h2 id="laterTitle"></h2>
+  <p>每两秒对 16 个径向单元计算体积加权误差。点击曲线附近或拖动滑块逐帧核对。</p>
+  <div id="laterLegend" class="legend"></div><div class="chart linkPlot" id="laterChart"></div>
+  <div class="scrub"><label for="laterTime">输出时刻</label><input id="laterTime" type="range" min="2" max="80" step="2" value="26"><output for="laterTime" id="laterTimeLabel"></output></div>
+  <p id="laterPoint"></p>
+ </article>
+ <article class="sheet">
+  <h2>各功率的全程误差</h2>
+  <p id="laterUnit"></p><div id="laterDetail"></div>
+  <p id="laterFraction"></p>
+  <p>相邻直线只用训练参考。缩小修正把网络预测偏离训练预测直线的部分，按保留比例加到相邻直线上。校正只作用于输出。</p>
+ </article>
+</div>
+<div class="group pad equal">
+ <article class="sheet">
+  <h2 id="laterCompareTitle"></h2>
+  <p>每次只改第 2 秒之后的上限。点击时间可更新上面的曲线。</p>
+  <div id="laterChoices"></div>
+  <p>前 2 秒的步长上限始终是 1/64 秒。后段仍允许求解器自行缩步。校正系数由同一权重和限步下的 18、20、22 MW 轨迹估计。</p>
+ </article>
+ <article class="sheet">
+  <h2>验证与三功率复验</h2>
+  <p id="laterRepeat"></p>
+  <div id="laterRows"></div>
+  <p>复验先在各功率内按 40 个输出合计平方误差再开方，最后等权平均。19 MW 单独验证。七条功率轨迹来自同一套模拟。</p>
+ </article>
+</div>
 </section>
 <section id="response" hidden>
 <div class="inputs">
@@ -1119,7 +1182,68 @@ function renderResponse(){
 }
 prepareResponse();
 
+function prepareLater(){
+ if(!D.later)return;
+ $('laterTab').hidden=false;
+ const labels=D.later.models.map(k=>[k,k==='avgA'?'A 参数平均':k+' · '+MC[k]]);
+ choose('laterModel',Object.fromEntries(labels),'avgA');
+ choose('laterLimit',Object.fromEntries(Object.entries(D.later.limits).map(([k,v])=>[k,v+' 秒'])),'quarter');
+ legend('laterLegend',[['a','原生预测'],['third','相邻直线',true],['b','缩小修正']]);
+ $('laterTime').oninput=renderLater;
+}
+
+function renderLater(){
+ const d=D.later,model=$('laterModel').value,cap=$('laterLimit').value;
+ const level=$('laterLevel').value,power=$('laterPower').value,m=+$('laterField').value;
+ const sample=(mw,tag=cap)=>d.values[[model,tag,mw,level].join('/')];
+ const score=(mw,method,tag=cap)=>sample(mw,tag).scores[method][m];
+ const shown=x=>fmt(x,6);
+ const methods={raw:'原生',linear:'相邻直线',shrink:'缩小修正',residual:'完整修正',offset20:'固定偏差'};
+ const curves=['raw','linear','shrink'];
+ const unit=units[m],labels=sample(power).series;
+ const linear=score(power,'linear'),shrink=score(power,'shrink'),raw=score(power,'raw');
+ const delta=shrink-linear;
+ const lead=model==='avgA'?'A 平均':model;
+ const summary=delta===0?'与直线相同':(delta<0?'低于':'高于')+'直线 '+pct(Math.abs(delta)/linear);
+ $('laterRead').textContent=lead+'，'+power+' MW，后段上限 '+d.limits[cap]+' 秒。原生'+fields[m]+'误差 '+shown(raw)+' '+unit+'，缩小修正后 '+shown(shrink)+' '+unit+'，'+summary+'。';
+ const mark=+$('laterTime').value/2-1;
+ const title=power+' MW 的'+fields[m]+'误差（'+unit+'）';
+ $('laterTitle').textContent=title;
+ const series=curves.map((k,i)=>({y:labels[k][m],c:['a','third','b'][i],dash:i===1}));
+ plot('laterChart',time,series,{mark,title,domain:[0,80],pick:i=>{
+   $('laterTime').value=String(time[i]);renderLater();
+ }});
+ $('laterTimeLabel').textContent=time[mark]+' 秒';
+ $('laterPoint').replaceChildren(...curves.map(k=>{
+   const span=document.createElement('span');
+   span.textContent=methods[k]+' '+shown(labels[k][m][mark]);return span;
+ }));
+ $('laterUnit').textContent=fields[m]+'，单位 '+unit+'。以当前选中的参考网格计分。';
+ table('laterDetail',['功率 MW','原生','相邻直线','缩小修正'],[17,19,21,23].map(n=>[
+    n===+power,n===19?'19 验证':n,...curves.map(k=>shown(score(n,k)))
+ ]));
+ $('laterFraction').textContent='本组'+fields[m]+'保留比例为 '+pct(d.beta[model+'/'+cap][m])+'。';
+ $('laterCompareTitle').textContent=power+' MW 的后段限步比较';
+ const caps=Object.keys(d.limits);
+ table('laterChoices',['上限','原生','相邻直线','缩小修正'],caps.map(tag=>[
+    tag===cap,'',...curves.map(k=>shown(score(power,k,tag)))
+ ]));
+ $('laterChoices').querySelectorAll('tbody tr').forEach((row,i)=>{
+   const k=caps[i];
+   row.cells[0].append(btn(d.limits[k]+' 秒',k,cap,next=>{
+     $('laterLimit').value=next;renderLater();
+     $('later').scrollIntoView({block:'start'});$('laterLimit').focus({preventScroll:true});
+   },'btnline'));
+ });
+ $('laterRepeat').textContent=lead+'，上限 '+d.limits[cap]+' 秒。均值覆盖 17、21、23 MW。';
+ table('laterRows',['方法','19 MW','复验均值'],Object.entries(methods).map(([k,name])=>[
+    k==='shrink',name,shown(score(19,k)),shown([17,21,23].reduce((total,n)=>total+score(n,k),0)/3)
+ ]));
+}
+prepareLater();
+
 function draw(){
+ if(page==='later')renderLater();
  if(page==='jointFit')renderFit();
  if(page==='response')renderResponse();
  if(page==='native')displayNative();
