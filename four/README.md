@@ -721,3 +721,15 @@ python -m four.geometry_solver "$f" "$p" "$study" "$f/geometry" circular standar
 python -m four.location_bundle "$f" "$study" "$results/location-study"
 python "$results/location-study/audit_location.py"
 ```
+
+### 17 MW 为什么没有胜过功率直线
+
+这是复核 28 种校正后新增的诊断。它用到了评价剖面，只用于解释结果，不参与系数估计或方案选择。执行前先完成单文件预测一节的后段校正与数值核验。
+
+```bash
+python four/correction_direction.py "$results/later_calibration" "$work/direction"
+```
+
+以相邻功率直线为原点，记参考相对它的偏离为 y，缩小修正相对它的偏离为 x。内积采用相同的逐时体积与 40 个输出的权重。平方误差变化为 ‖x‖² − 2〈x,y〉。两部分除以新旧 RMSE 之和得到对 RMSE 变化的贡献，再按时刻或单元相加。输出为 `directions.csv`、`time.csv`、`radial.csv`。
+
+若 x 不为零，`zero_crossing` 为 2〈x,y〉/‖x‖²，表示将已给出的修正再乘一个因子时，与功率直线同分的另一个根，内积为零时两根重合。只有该根为正时才存在优于直线的正因子。位于 0 和 1 之间时，现有修正过大。该数依赖目标真值，不能在预测时使用。
