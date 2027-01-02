@@ -32,7 +32,7 @@ JAX_PLATFORMS=cpu python -m unittest discover -s tests
 
 需要前一轮的 `data`、`coarse`、`longfit`、`resolved`、前两个追加顺序的 `resolved_<种子>`，以及事后事件分析用的 `test/resolved`。主实验起点由 `paired_q1_e24.npz` 的 SHA-256 唯一指定，只读旧目录。所有 pickle 均须是仓库校验过的原始文件或自己生成的状态。不要加载来源不明的状态。计算集群上用 `sbatch` 提交耗时作业。
 
-共享机器上每次提交前检查当前分配、排队和显卡占用。下面的命令展示依赖关系，一次只运行已确认有余量的一组。当前实验在 256 个逻辑核上通常将项目总分配控制在 80 核以内，繁忙时继续减少，优先保留至少 48 核空闲。统计要包括在其他工作目录提交的同项目任务。显卡有人用或等候时暂缓提交，单卡分批串行运行。可随时用 `scontrol listpids 作业号` 配合 `taskset -pc 进程号` 核对实际子进程的亲和性。
+共享机器上每次提交前检查当前分配、排队和显卡占用。下面的命令展示依赖关系，一次只运行已确认有余量的一组。当前实验在 256 个逻辑核上多数批次控制在 80 核以内。补充复验按实际空闲资源调整，其他作业已用 96 个逻辑核时，本项目最多分配 104 个，并至少保留 56 个空闲。统计要包括在其他工作目录提交的同项目任务。显卡有人用或等候时暂缓提交，单卡分批串行运行。可随时用 `scontrol listpids 作业号` 配合 `taskset -pc 进程号` 核对实际子进程的亲和性。
 
 ```bash
 sinfo -h -o '%C'
@@ -796,3 +796,33 @@ done
 这里的 `old` 是已核验的上一轮 7_11 目录，`base` 是本轮运行目录。提取用 CPU，训练和预测的 `backend` 在 `cpu` 或 `gpu` 中选择，在已有配额内一次运行一批。复验功率的四个作业使用相同设备。所有旧结果需保留。
 
 [固定扫描的进程数对照](RANK_REPEAT.zh-CN.md)单独检查同一通量输入在两种 MPI 进程数与分配方式下的差异。计算结束后首次用 `python four/audit_rank_repeat.py "$dest" --write` 创建核验表。以后去掉 `--write` 就能从数值重新检验。
+
+## 推理限步、圆截面与参考网格的追加核查
+
+原结论对实际积分设置有依赖。先固定权重，再复验所有组合的执行方式见[完整交叉](DEPLOYED_CROSS.zh-CN.md)。第 26 秒的同起点对照还做了[三组额外细化](CONTROL_MESH.zh-CN.md)。这两部分都不参与原始训练和选模。
+
+`$f` 为主实验目录，`$weights` 为解压后的原生权重目录，`$results` 为已有公共时间网格、条件预测与热源试验的组内目录。以下两条 GPU 命令分别使用一台机器，核查每一功率首个训练顺序的 42 份模型。将结果置于同一个 `gpu` 目录，保留各自的设备记录。两台机器的软件环境与输入需和主实验一致。没有运行 GPU 核查时可在 `score_deployed` 末尾用 `--gpu` 指定已完成的复核功率列表或留空。主对照只用 CPU 的完整计算，不能用 GPU 结果填补缺失。
+
+```bash
+python -m four.deployed_cross "$f" "$f/deployed/gpu" 19 0 --backend gpu
+python -m four.deployed_cross "$f" "$f/deployed/gpu" 23 0 --backend gpu
+python -m four.score_deployed "$f" "$f/deployed" "$weights" "$results/common-clock" "$results/deployed-cross"
+python four/audit_deployed.py "$results/deployed-cross" --paired "$results/common-clock"
+```
+
+组内四秒标签的原始实验完成后，先汇总已有预测。再按[三种监督时段与两种旧目标](GEOMETRY_HISTORY.zh-CN.md)独立复验，单独使用 `circular-history` 目录。每次在对应的计算资源内执行。特征还原使用 CPU。训练和预测的 `backend` 取 `cpu` 或 `gpu`，四个旧功率必须在同一设备上预测。前 18 秒的局部标签来自数值模拟，长程结果须同时看两套时间网格。
+
+```bash
+python -m four.geometry_report "$p" "$f" "$f/geometry-adaptation" "$results" "$results/geometry-transfer"
+study="$f/circular-history"
+JAX_PLATFORMS=cpu python -m four.circular_windows "$f" "$study"
+python -m four.circular_fit "$p" "$f" "$study" --backend "$backend"
+for target in restart displaced free p19 p17 p21 p23
+do
+  python -m four.circular_predict "$p" "$f" "$study" "$target" --backend "$backend" || exit 1
+done
+python -m four.circular_report "$p" "$f" "$study" "$results/geometry-transfer" "$results/circular-history"
+python four/audit_circular.py "$results/circular-history" --prior "$results/geometry-transfer"
+```
+
+下游独立核验程序仅需 Python 3.11 以上和 NumPy。程序不会将处理过的预测写回物理参考。首次组内汇总使用新目录，重跑时会核查已存结果。
