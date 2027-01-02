@@ -92,7 +92,7 @@ def forecasts(runs, folder, z, previous_info):
             d = read(p)
             blob = p.with_suffix(".npz")
             require(
-                done["trials"][p.name] == sha(p)
+                done["trials"][name] == sha(p)
                 and d["setup"] == done["setup"]
                 and d["label"] == name
                 and d["data"] == sha(blob),

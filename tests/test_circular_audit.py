@@ -22,3 +22,51 @@ class TemporalAudit(unittest.TestCase):
         c[-1, 1] = 79.9
         with self.assertRaises(ValueError):
             audit.timing("free", c)
+
+    def test_receipts_use_model_keys(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from four import circular_report as report
+        from multistep.files import save_arrays, seal, sha
+
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            folder = base / "predict/p17"
+            folder.mkdir(parents=True)
+            cfg = {"env": {"backend": "cpu"}}
+            seal(folder / "setup.json", cfg)
+            sig = sha(folder / "setup.json")
+            blob = folder / "initial.npz"
+            save_arrays(
+                blob,
+                initial=np.ones((25, 3)),
+                calls=np.zeros((0, 5)),
+                y=np.zeros((0, 25, 3)),
+            )
+            entry = folder / "initial.json"
+            seal(
+                entry,
+                {
+                    "setup": sig,
+                    "label": "initial",
+                    "steps": 0,
+                    "complete": False,
+                    "data": sha(blob),
+                },
+            )
+            seal(
+                folder / "done.json", {"setup": sig, "trials": {"initial": sha(entry)}}
+            )
+            meta = {"predictions": {"p17": {"initial": "a"}}}
+            with (
+                patch.object(report.windows, "CASES", ("p17",)),
+                patch.object(report.fit, "MODELS", ("initial",)),
+                patch.object(report.pred, "signature", return_value=cfg),
+            ):
+                trial = report.forecasts(base, base, {}, meta)
+                self.assertFalse(trial["p17"]["models"]["initial"]["complete"])
+                blob.write_bytes(b"not an array")
+                with self.assertRaisesRegex(ValueError, "Changed block"):
+                    report.forecasts(base, base, {}, meta)
