@@ -1,6 +1,6 @@
 # QLKNN 7_11 四项复验
 
-[汇总结果与单模型建议](RESULTS.zh-CN.md)给出四个方向的对照、逐功率结果和适用范围。
+[汇总结果与单模型建议](RESULTS.zh-CN.md)给出四个方向的对照、逐功率结果和适用范围。若只需核对主要结论，在仓库根目录运行 `python four/review.py`。它只用 Python 标准库和[六张汇总表](summaries/README.md)。
 
 研究对象是模拟轨迹。主实验设计见[实验约定](PROTOCOL.zh-CN.md)，[数值与扩充设计](EXTENSION.zh-CN.md)和[参数位移实验](POST_ADAM.zh-CN.md)说明后续补充的对照。所有脚本从代码仓库根目录以模块形式执行。前一轮的输入及其重建步骤见[7_11 实验](../qlk711/README.md)。运行产物放在仓库之外。下例用新目录，避免覆盖已有实验。
 
