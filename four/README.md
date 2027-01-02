@@ -671,3 +671,45 @@ python "$out_full/audit_fit.py"
 [牛顿迭代的两种初值](NEWTON_START.zh-CN.md)在同一批固定提案和 80 秒预测上分别检查。
 
 [全部更新的牛顿初值比较](GUESS_COHORT.zh-CN.md)不按原有异常筛选，检查全体 3,600 个起点是否出现新的损失上升。
+
+### 单文件复现与校正
+
+从一份 7_11 原生权重运行一个功率，可用[单文件预测](PREDICT_CAPS.zh-CN.md)。四种后段上限共用相同的 128 步启动。只重跑一份原生文件无需生成校正量。
+
+[按后段上限重算校正量](LATER_CALIBRATION.zh-CN.md)使用[独立限步](SINGLE_CLOCK.zh-CN.md)的目录结构和设备。每个模型只运行一次第一行。用 `model` 指定原生文件，`key` 必须对应 `avgA` 或六种扩充训练的平均权重。示例在分配好的 CUDA 卡上运行。使用 CPU 时，独立限步、1 秒对照和本步骤均需采用同一环境与后端。后两行只需 CPU，在七个模型都跑完后依次执行。
+
+```bash
+JAX_PLATFORMS=cuda,cpu XLA_PYTHON_CLIENT_PREALLOCATE=false python -m four.later_calibration "$model" "$key" "$home/later_calibration" --backend gpu
+python -m four.later_scores "$home" "$averages" "$results/tables/calibration-all.csv" "$results/later_calibration"
+python four/audit_later.py "$results/later_calibration"
+```
+
+第二行使用已有 1 秒评分作数值复核。输入表由 `profile-offset/scores.csv` 与 `transfer-averages/calibration/scores.csv` 按相同列名合并，使用其中 A 平均和六份扩充模型在原四个功率上的 280 行双网格结果。第三行可在组内材料包解压后用 `python checks/audit_later.py results/later_calibration` 运行，仅需 NumPy。所有拟合值只来自 18、20、22 MW。复核与选择的规则见试验说明。
+
+## 新增验证的运行次序
+
+以下复核使用组内已有的受信任重启状态与权重。命令中的 `f` 是本轮运行目录，`p` 是上一轮 7_11 运行目录，`study` 是三因素试验的已核验模型目录，`results` 是本轮汇总目录。所有输出目录均应在仓库外。实际执行使用相应的 CPU 双精度和 MPI 环境，在独立、低优先级 Slurm 作业中运行。每次只计算一项。先查看他人的任务和排队情况，按可用配额分批提交。
+
+- [跨工况响应](EXTERNAL_CONTRASTS.zh-CN.md)使用原 10 项的三组数值包，区分剖面绝对误差与逐项相减的误差。
+- [第 26 秒的参考差异](CONTROL26.zh-CN.md)从相同 24 秒状态及历史出发，更换积分时刻和稳定化，在 12 个进程上每次只执行一项。七项分别指定 `u64 30`、`u128 10`、`u256 10`、`a122 10`、`a122 30`、`a244 10`、`a244 30`。汇总在七项运行后执行。
+
+```bash
+python -m four.control_window run "$f/revised" "$f/control26" "$f/env/build" u64 30
+python -m four.control_window report "$f/revised" "$f/control26" "$results/control26"
+```
+
+- [热源位置与第二因素组合](HEAT_LOCATION.zh-CN.md)包括 wave、width、current、boundary、circular、jprofile。每个组合分别运行第 1 和第 2 级物理推进，对应 6、12 个 MPI 进程。每级的两个阶段使用相同目录和分配数，分别启动新的 Python 进程，实际数据在第 4 秒截止。神经预测只用第 2 级的初态核对，六项分别在 CPU 上运行。
+
+```bash
+python -m four.heat_location "$f/heat-location" "$f/env/build" wave 2 initial
+python -m four.heat_location "$f/heat-location" "$f/env/build" wave 2 later
+python -m four.location_nn "$f" "$study" "$f/heat-location" wave
+```
+
+- [磁几何响应](GEOMETRY.zh-CN.md)按原热源位置 standard 和移动后的 displaced，分别指定 circular、jprofile，做四项 CPU 计算。原位置还要用原来的 `quad` SBDF2 结果做逐步复核。最后导出[独立数值包](LOCATION_BUNDLE.zh-CN.md)。第一条命令只列一项，后两条在全部物理和神经预测都完成后运行。
+
+```bash
+python -m four.geometry_solver "$f" "$p" "$study" "$f/geometry" circular standard
+python -m four.location_bundle "$f" "$study" "$results/location-study"
+python "$results/location-study/audit_location.py"
+```
