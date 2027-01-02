@@ -774,3 +774,7 @@ python four/audit_neural.py "$results/neural-channels"
 ```bash
 python four/audit_common.py "$summary" --routing "$neural_channels"
 ```
+
+## 热源移位后未通过网格检查的两项
+
+[第三档参考](LOCATION_REFINEMENT.zh-CN.md)从零时刻用 924 步重算慢电流和相应密度边界两项。原始两级比较、追加网格对比和同一批网络的评分分开保存。检查程序需要 `audit_refinement.py` 和同目录的 `audit_location.py`，只依赖 NumPy。
