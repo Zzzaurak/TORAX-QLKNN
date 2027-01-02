@@ -203,6 +203,30 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
   #location .btnline{padding-inline:3px;font-size:12px}
   #location .scrub{gap:5px;font-size:13px}
 }
+#closureView{margin-bottom:16px}
+#routePane .inputs{display:grid;grid-template-columns:1.25fr 1fr 1.2fr .8fr .85fr}
+#routePane .inputs :is(label,select){min-width:0;width:100%}
+#routePane .choices{margin:7px 0 11px}
+#routePane .choices button{flex:1 1 auto}
+#routePane .choices .routeBits{font-variant-numeric:tabular-nums}
+#routePane table{table-layout:fixed;width:100%}
+#routePane :is(th,td){padding:7px 4px;white-space:normal;overflow-wrap:anywhere}
+#routePane :is(th,td):first-child{width:26%}
+#routePane .btnline{padding-inline:8px}
+#routePane .scrub{gap:6px}
+#routePane .scrub output{min-width:41px}
+#routePane #routeDetail{font-variant-numeric:tabular-nums;line-height:1.65;min-height:2.6em}
+#routePane .chart+.minihead{margin-top:12px}
+@media(max-width:900px){
+ #routePane .inputs{grid-template-columns:1fr 1fr}
+ #routePane .inputs label:first-child{grid-column:1/-1}
+}
+@media(max-width:490px){
+ #routePane :is(td,th){font-size:12px;padding:7px 2px}
+ #routePane #routeTable :is(th,td):first-child{width:18%}
+ #routePane .btnline{padding-inline:5px}
+ #routePane .choices button{font-size:13px}
+}
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
@@ -318,6 +342,8 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <p class="note">只显示实际完成到所选时刻的参考轨迹。不同积分规则按实际运行的模型列出。波形、位置、宽度、初温和初密度属于扩充训练工况。电流、边界匹配、解析几何和磁通初始化按整类留出。时间细化只检查离散解的一致性。4 秒区间只有两个评分点。</p>
 </section>
 <section id="particle" hidden>
+<div id="closureView" class="choices" hidden role="group" aria-label="通量实验"></div>
+<div id="kernelPane">
 <div class="inputs"><label>冻结主干<select id="kernelModel"><option value="A">A 等权 · 五个顺序</option><option value="D">D 等权 · 五个顺序</option><option value="eight">上轮强化八步</option><option value="average">上轮八步参数平均</option><option value="full">上轮整轨迹</option></select></label>
 <label>前两秒步长上限<select id="kernelStep"><option value="resolved">1/8 秒</option><option value="short">1/32 秒</option></select></label><label>功率范围<select id="kernelSet"><option value="test">测试 · 17、21、23 MW</option><option value="val">验证 · 19 MW</option></select></label></div>
 <div class="band" id="kernelRead" aria-live="polite"></div>
@@ -328,6 +354,43 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <h3>训练样本与推理输入</h3><p>从三条训练功率各取 70 至 80 秒的 6 帧和 17 个径向面，共 306 行。局部粒子通量修正根据当前十维状态与样本的距离加权，不输入时间或功率。其他物理量仍会通过耦合方程变化。</p></article>
 </div>
 <article class="sheet pad" id="damping"><h2>A 等权主干的修正强度</h2><p>0 为原模型，1 为全量修正。五个顺序按相同规则配对。这里是一项事后敏感性检查。</p><div id="gainTable" class="overflow"></div></article>
+</div>
+<div id="routePane" hidden>
+ <div class="inputs">
+  <label>固定权重对<select id="routePair"></select></label>
+  <label>功率<select id="routePower"></select></label>
+  <label>启动与后段上限<select id="routeClock"><option value="regular">1/8 秒 → 2 秒</option><option value="compact">1/64 秒 → 0.25 秒</option></select></label>
+  <label>参考网格<select id="routeGrid"><option value="fine">细网格</option><option value="basic">基础网格</option></select></label>
+  <label>误差量<select id="routeField"></select></label>
+ </div>
+ <div id="routeRead" class="band" aria-live="polite"></div>
+ <div class="group">
+  <article class="sheet">
+   <h2 id="routeAxis"></h2>
+   <p id="routeSources"></p>
+   <div class="choices" id="routeBits" role="group" aria-label="各通量是否改用第二份权重"></div>
+   <div class="legend" id="routeLegend"></div>
+   <div class="chart linkPlot" id="routeSeries"></div>
+   <div class="minihead">各帧对全程误差降幅的贡献</div>
+   <div class="chart linkPlot" id="routeDelta"></div>
+   <div class="scrub"><label for="routeAt">时刻</label><input type="range" id="routeAt" min="0" max="39" value="9"><output for="routeAt" id="routeTime"></output></div>
+   <p id="routeDetail" aria-live="polite"></p>
+  </article>
+  <article class="sheet">
+   <h2>八种通量来源</h2>
+   <p>点击编号切换曲线。三位依次表示离子热、电子热和电子粒子。每组从零秒独立推进。</p>
+   <div id="routeTable"></div>
+   <p id="routeCaption"></p>
+  </article>
+ </div>
+ <article class="sheet pad">
+  <h2>从 000 到 111，哪一路影响最大</h2>
+  <p id="routeReading"></p>
+  <div id="routeMarginal"></div>
+  <p>单换只改变这一项。平均列取六种替换顺序的平均边际降幅，三项之和等于 000 与 111 的误差之差。最小与最大按相同顺序聚合后计算。负值代表误差增大。</p>
+ </article>
+ <p class="note">固定同一对网络，仅切换已还原的分模通量。每条路径保留自身的反馈和步长回退。组合实验用于诊断耦合关系，需要两个网络，未据此重选权重。</p>
+</div>
 </section>
 <section id="combined" hidden>
 <div class="inputs"><label>功率或工况<select id="mixCase"></select></label>
@@ -1356,6 +1419,118 @@ function renderLocation(){
 }
 prepareLocation();
 
+let routeMask='010',usingRoute=!D.particles&&!!D.routing;
+const maskId=k=>Number(k).toString(2).padStart(3,'0');
+function routeViews(){
+ $('kernelPane').hidden=usingRoute;$('routePane').hidden=!usingRoute;
+ const tab=$('closureView');
+ tab.hidden=!(D.routing&&D.particles);
+ if(tab.hidden)return;
+ const active=Number(usingRoute);
+ const items=['末帧粒子修正','三路通量替换'];
+ tab.replaceChildren(...items.map((name,i)=>btn(name,i,active,n=>{
+    usingRoute=!!n;draw();tab.children[n].focus({preventScroll:true});
+ })));
+}
+if(D.routing){
+ $('particleTab').textContent='补充　通量替换';
+ const pairs={all:'A 与 D · 五顺序平均',warm:'OldOld 与 MixOld'};
+ choose('routePair',pairs,'all');
+ for(let i=0;i<5;i++)$('routePair').add(new Option('A 与 D · 顺序 '+(i+1),String(i)));
+ choose('routePower',{test:'复验三功率'},'test');
+ for(const k of [19,17,21,23])$('routePower').add(new Option(k+' MW'+(k===19?' · 验证':''),String(k)));
+ choose('routeField',Object.fromEntries(fields.map((q,i)=>[i,q])),'1');
+ $('routeAt').oninput=renderRoute;
+}
+function routeAverage(block){
+ return block.reduce((s,v)=>s+v,0)/block.length;
+}
+function routeRms(trace){
+ return Math.sqrt(routeAverage(trace.map(v=>v*v)));
+}
+function routeMarginals(values){
+ if(values.some(x=>x===null))return null;
+ return [4,2,1].map(bit=>{
+    const k=[0,1,2,3,4,5,6,7].filter(i=>!(i&bit));
+    const d=k.map(i=>values[i]-values[i|bit]);
+    return [d[0],(2*d[0]+d[1]+d[2]+2*d[3])/6,Math.min(...d),Math.max(...d)];
+ });
+}
+function renderRoute(){
+ const source=D.routing,pair=$('routePair').value,clock=$('routeClock').value;
+ const power=$('routePower').value,grid=$('routeGrid').value,j=+$('routeField').value;
+ const i=+$('routeAt').value,unit=units[j],label=fields[j],mask=Number.parseInt(routeMask,2);
+ const a=pair==='warm'?'OldOld':'A 等权',b=pair==='warm'?'MixOld':'D 加 PCGrad';
+ const names=['离子热','电子热','粒子'];
+ const signed=x=>Number.isFinite(x)?(x>0?'+':'')+fmt(x,5):'—';
+ const tag=x=>Number.isFinite(x)?'<span class="'+(x>0?'positive':x<0?'negative':'subtle')+'">'+signed(x)+'</span>':'—';
+ const pairs=pair==='all'?['0','1','2','3','4']:[pair],powers=power==='test'?[17,21,23]:[+power];
+ const keys=pairs.flatMap(k=>powers.map(m=>'p'+k+'_{mask}_'+m+'_'+clock));
+ const runs=source.masks.map(code=>keys.map(k=>source.runs[k.replace('{mask}',code)]));
+ const trace=runs.map(rows=>rows.every(Boolean)?rows.map(r=>r[grid][j]):null);
+ const rms=trace.map(v=>v&&v.map(routeRms)),values=rms.map(v=>v&&routeAverage(v));
+ const changes=values.map(v=>v==null||values[0]==null?null:values[0]-v);
+ const marginal=routeMarginals(values);
+ $('routeAxis').textContent=label+'逐帧误差 / '+unit;
+ $('routeSources').textContent='0 取 '+a+'，1 取 '+b+'。点击切换通量来源。';
+ const bitBox=$('routeBits');
+ bitBox.replaceChildren(...names.map((name,idx)=>btn(name+' · '+routeMask[idx],1,+routeMask[idx],()=>{
+   routeMask=maskId(mask^(4>>idx));renderRoute();bitBox.children[idx].focus({preventScroll:true});
+ })));
+ const lines=[],items=[];
+ const include=(k,c,dash)=>{
+  if(!trace[k])return;
+  const v=time.map((_,m)=>routeAverage(trace[k].map(q=>q[m])));
+  lines.push({c,dash,y:v});items.push([c,maskId(k)+' '+(k===0?a:k===7?b:'当前组合'),dash]);
+ };
+ include(0,'b',true);
+ if(mask!==0&&mask!==7)include(mask,'a',false);
+ include(7,mask===7?'a':'muted',mask!==7);
+ const title='每两秒计算一次的'+label+'误差';
+ const pick=m=>{$('routeAt').value=String(m);renderRoute()};
+ legend('routeLegend',items);
+ if(lines.length)plot('routeSeries',time,lines,{title,domain:[0,81],mark:i,height:205,pick});
+ else $('routeSeries').textContent='当前组合缺少完整轨迹。';
+ $('routeTime').textContent=time[i]+' 秒';
+ const delta=$('routeDelta');
+ delta.onclick=null;
+ if(trace[0]&&trace[mask]){
+    const bars=time.map((_,m)=>routeAverage(keys.map((k,n)=>{
+       const den=40*(rms[0][n]+rms[mask][n]);
+       return den?(trace[0][n][m]**2-trace[mask][n][m]**2)/den:0;
+    })));
+    const scale=Math.max(...bars.map(Math.abs));
+    const zero=scale<1.e-14;
+    if(!zero)plot('routeDelta',time,[],{title:'000 减 '+routeMask+' 的逐帧贡献',domain:[0,81],height:147,
+        left:65,nt:3,dec:scale<.001?5:4,bar:bars,mark:i,signed:true,pick});
+    else delta.textContent='两者逐帧误差一致，净降幅为零。';
+    const at=k=>fmt(routeAverage(trace[k].map(v=>v[i])),6);
+    $('routeDetail').textContent=time[i]+' 秒，000 为 '+at(0)+'，'+routeMask+' 为 '+at(mask)+' '+unit+
+        '。这一帧对全程降幅的贡献为 '+signed(bars[i])+' '+unit+'。';
+    $('routeRead').textContent=keys.length+' 对预测，'+label+' RMSE 从 '+fmt(values[0],6)+' 变为 '+
+        fmt(values[mask],6)+' '+unit+'。'+(mask===0?'当前为第一份权重。':('当前组合 '+routeMask+' 相对 000 的降幅为 '+signed(changes[mask])+' '+unit+'。'));
+ }else{
+    $('routeRead').textContent='当前组合存在未完成轨迹，保留缺项。';
+    $('routeDetail').textContent='';delta.textContent='没有成对结果。';
+ }
+ table('routeTable',['编号','全程误差','降幅','内迭代'],source.masks.map((k,q)=>[
+      mask===q,'',fmt(values[q],5),tag(changes[q]),runs[q].every(Boolean)?fmt(routeAverage(runs[q].map(r=>r.inner)),0):'—'
+ ]));
+ $('routeTable').querySelectorAll('tbody tr').forEach((row,k)=>{
+     row.cells[0].replaceChildren(btn(maskId(k),k,mask,v=>{
+       routeMask=maskId(v);renderRoute();
+       $('routeTable').querySelectorAll('button')[v].focus({preventScroll:true});
+     },'btnline'));
+ });
+ $('routeCaption').textContent='误差与降幅单位为 '+unit+'。先按每条轨迹独立计算 RMSE，再按所选顺序和功率平均。曲线展示各时刻误差的平均值。内迭代为每条轨迹的平均累计次数。';
+ $('routeReading').textContent=marginal?'全程总降幅 '+signed(changes[7])+' '+unit+'。此表始终比较两端权重。':'部分组合缺失，无法分解。';
+ $('routeMarginal').hidden=!marginal;
+ if(marginal)table('routeMarginal',['通量','单换','平均','最小','最大'],marginal.map((row,k)=>[
+      false,names[k],...row.map(tag)
+ ]));
+}
+routeViews();
+
 function draw(){
  if(page==='later')renderLater();
  if(page==='location')renderLocation();
@@ -1368,13 +1543,13 @@ function draw(){
  if(page==='conflict')gradients();
  if(page==='integrate')steps();
  if(page==='regime')regimes();
- if(page==='particle')particle();
+ if(page==='particle'){routeViews();if(usingRoute)renderRoute();else particle();}
 }
 choose('sampler',S,'D');choose('method',M,'mean');choose('gsampler',S,'D');
 choose('case',C,'current');
 const periods=Array.from(new Set(D.regimes.map(r=>r.end))).sort((a,b)=>a-b);
 choose('horizon',Object.fromEntries(periods.map(v=>[v,'2 至 '+v+' 秒'])),periods.includes(4)?4:periods[0]);
-$('particleTab').hidden=!D.particles;
+$('particleTab').hidden=!(D.particles||D.routing);
 const seedKey=D.selection.primary;if(seedKey[2]===120&&seedKey[0]+'/'+seedKey[1]!=='A/mean'){
  $('sampler').value=seedKey[0];$('method').value=seedKey[1]
 }
