@@ -778,3 +778,21 @@ python four/audit_common.py "$summary" --routing "$neural_channels"
 ## 热源移位后未通过网格检查的两项
 
 [第三档参考](LOCATION_REFINEMENT.zh-CN.md)从零时刻用 924 步重算慢电流和相应密度边界两项。原始两级比较、追加网格对比和同一批网络的评分分开保存。检查程序需要 `audit_refinement.py` 和同目录的 `audit_location.py`，只依赖 NumPy。
+
+## 圆截面数据迁移与固定输入复算
+
+在查看早期组合和给定初态的结果之后，另做了[四秒通量迁移](GEOMETRY_TRANSFER.zh-CN.md)。这会改变原有的数据划分，训练与预测放在单独目录。参数均值保留为可直接导入的原生模型。
+
+```bash
+root="$base/geometry-adaptation"
+python -m four.geometry_pool "$base" "$root"
+python -m four.geometry_fit "$old" "$base" "$root" --backend "$backend"
+for target in restart displaced p19 p17 p21 p23
+do
+  python -m four.geometry_predict "$old" "$base" "$root" "$target" --backend "$backend" || break
+done
+```
+
+这里的 `old` 是已核验的上一轮 7_11 目录，`base` 是本轮运行目录。提取用 CPU，训练和预测的 `backend` 在 `cpu` 或 `gpu` 中选择，在已有配额内一次运行一批。复验功率的四个作业使用相同设备。所有旧结果需保留。
+
+[固定扫描的进程数对照](RANK_REPEAT.zh-CN.md)单独检查同一通量输入在两种 MPI 进程数与分配方式下的差异。计算结束后首次用 `python four/audit_rank_repeat.py "$dest" --write` 创建核验表。以后去掉 `--write` 就能从数值重新检验。
