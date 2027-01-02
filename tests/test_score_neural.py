@@ -80,7 +80,7 @@ class PairedEffects(unittest.TestCase):
                 "inner": 350,
             }
         out = a.compute(z, records, a.PAIRS)
-        self.assertEqual([len(v) for v in out.values()], [768, 480, 11520, 48])
+        self.assertEqual([len(v) for v in out.values()], [768, 480, 11520, 48, 3072])
         with TemporaryDirectory() as td:
             d = Path(td)
             save_arrays(d / "profiles.npz", **z)
@@ -106,4 +106,4 @@ class PairedEffects(unittest.TestCase):
             a.compute(z, records, ["0"])
         del z[bad]
         out = a.compute(z, records, ["0"])
-        self.assertEqual([len(v) for v in out.values()], [128, 70, 1680, 8])
+        self.assertEqual([len(v) for v in out.values()], [128, 70, 1680, 8, 448])

@@ -123,6 +123,39 @@ def factorial(group, sq, effects, frames):
                 )
 
 
+def marked_sites(group, local, rho, frames, sites):
+    """Refine the two previously identified Te frames into spatial contributions."""
+    # Flat 40 x 16 average equals the time average of the weighted radial sum.
+    squared = {k: (16.0 * v).ravel() for k, v in local.items()}
+    row, factors = additive(squared)
+    factors = factors.reshape(40, 16, 3)
+    denom = 40 * (row["before"] + row["after"])
+    direct = (local["000"] - local["111"]) / denom if denom else np.zeros((40, 16))
+    te = [r for r in frames[-120:] if r["field"] == "te"]
+    np.testing.assert_allclose(
+        factors.sum(axis=1), [[r[k] for k in CHANNELS] for r in te], rtol=1.0e-10, atol=1.0e-13
+    )
+    np.testing.assert_allclose(
+        direct.sum(axis=1), [r["direct"] for r in te], rtol=1.0e-10, atol=1.0e-13
+    )
+    np.testing.assert_allclose(rho[:3], [0.26, 0.30, 0.34], rtol=0, atol=1.0e-12)
+    for t in (20, 22):
+        i = STEPS.index(t)
+        for j, r in enumerate(rho):
+            x = factors[i, j]
+            sites.append(
+                {
+                    **group,
+                    "t": t,
+                    "rho": r,
+                    "marked": j < 3,
+                    "direct": direct[i, j],
+                    "path_sum": x.sum(),
+                    **dict(zip(CHANNELS, x, strict=True)),
+                }
+            )
+
+
 def reference_key(mw, grid):
     return f"target_{mw}_{grid}"
 
@@ -139,6 +172,7 @@ def compute(z, records, pairs):
     need = {names(p, m, s, k) for p, m, s, k in product(pairs, POWERS, SCHEMES, MASKS)}
     require(set(records) == need, "Missing run records")
     fields = set()
+    sites = []
     scores, effects, frames, controls = [], [], [], []
     for mw in POWERS:
         key = f"rho_{mw}"
@@ -156,6 +190,7 @@ def compute(z, records, pairs):
         ref = reference_key(mw, grid)
         fields.update((ref, ref + "_weight"))
         y, w = z[ref], z[ref + "_weight"]
+        local = {}
         sq = {}
         for mask in MASKS:
             key = names(pair, mw, scheme, mask)
@@ -169,6 +204,7 @@ def compute(z, records, pairs):
             fields.add(key)
             profile = z[key]
             v = sq[mask] = powers(profile, y, w)
+            local[mask] = (profile[1:, :, 1] - y[1:, :, 1]) ** 2 * w[1:]
             rmse = np.sqrt(v.mean(axis=0))
             if grid == "fine":
                 np.testing.assert_allclose(rmse, entry["fine"], rtol=1.0e-9, atol=1.0e-12)
@@ -198,8 +234,15 @@ def compute(z, records, pairs):
                 )
         if len(sq) == 8:
             factorial(group, sq, effects, frames)
+            marked_sites(group, local, z[f"rho_{mw}"], frames, sites)
     require(set(z) == fields, "Missing or unbound profile")
-    return {"scores": scores, "effects": effects, "frames": frames, "controls": controls}
+    return {
+        "scores": scores,
+        "effects": effects,
+        "frames": frames,
+        "controls": controls,
+        "sites": sites,
+    }
 
 
 def verify(folder):
