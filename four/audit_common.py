@@ -88,6 +88,19 @@ def check_steps(left, right, scheme, mode):
     return idx
 
 
+def check_prefix(shared, free, rejected):
+    """Check the proposal through the first disagreement, including solver work."""
+    if not len(rejected):
+        np.testing.assert_allclose(shared, free, atol=EPS, rtol=0)
+        return
+    pos = int(rejected[0])
+    require(len(free) > pos, "Missing independent trial")
+    np.testing.assert_allclose(shared[:pos], free[:pos], atol=EPS, rtol=0)
+    # The solver must return the same proposal. Only the joint decision differs.
+    np.testing.assert_allclose(shared[pos, :6], free[pos, :6], atol=EPS, rtol=0)
+    require(shared[pos, 6] == 0 and free[pos, 6] == 1, "First disagreement")
+
+
 def scores(y, ref, w):
     require(
         y.shape == ref.shape == (41, 16, 3) and w.shape == (41, 16),
@@ -178,16 +191,13 @@ def compute(z, records):
                 if len(rejected):
                     info["first"] = calls[0][rejected[0], 0]
                 if free is not None:
-                    stop = int(rejected[0]) + 1 if len(rejected) else len(calls[0])
                     keep = (
                         TIMES <= info["first"] + EPS
                         if len(rejected)
                         else np.ones(40, bool)
                     )
                     for j in (0, 1):
-                        np.testing.assert_allclose(
-                            calls[j][:stop], free[1][j][:stop], atol=EPS, rtol=0
-                        )
+                        check_prefix(calls[j], free[1][j], rejected)
                         np.testing.assert_allclose(
                             ys[j][1:][keep],
                             free[0][j][1:][keep],

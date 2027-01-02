@@ -34,6 +34,27 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             audit.check_steps(a, b, "regular", "shared")
 
+    def test_decision_differs_but_proposal_must_match(self):
+        z = np.array(
+            [[0, 0.125, 0.125, 6, 1, 0, 1], [0.125, 0.1875, 0.125, 5, 1, 0, 1]]
+        )
+        audit.check_prefix(z, z, [])
+        for i in (0, 1):
+            paired = z.copy()
+            paired[i, 6] = 0
+            audit.check_prefix(paired, z, [i])
+            with self.assertRaises(ValueError):
+                audit.check_prefix(paired, z[:i], [i])
+            with self.assertRaises(ValueError):
+                audit.check_prefix(z, z, [i])
+            with self.assertRaises(AssertionError):
+                audit.check_prefix(paired, z, [])
+            for col in range(6):
+                bad = paired.copy()
+                bad[i, col] += 1
+                with self.assertRaises(AssertionError):
+                    audit.check_prefix(bad, z, [i])
+
     def test_frame_accounting(self):
         y = np.ones((41, 16, 3))
         z = y.copy()
