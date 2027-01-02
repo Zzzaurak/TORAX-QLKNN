@@ -826,3 +826,23 @@ python four/audit_circular.py "$results/circular-history" --prior "$results/geom
 ```
 
 下游独立核验程序仅需 Python 3.11 以上和 NumPy。程序不会将处理过的预测写回物理参考。首次组内汇总使用新目录，重跑时会核查已存结果。
+
+### 任务进入次数与显式重置
+
+[20 MW 计数](TASK_COVERAGE.zh-CN.md)与[原七条功率轨迹每两秒的复算](SNAPSHOT_COVERAGE.zh-CN.md)在单独的工作目录完成。沿用已验证的编译器、源码、目标文件及 MPI 环境。这里构建的两份程序都是诊断副本。原程序和历史材料保持不动。运行使用六个 MPI 进程，主进程另有分发线程。只在已分配的计算资源内运行。
+
+```bash
+set -e
+# runs 包含 revised/control-1 和 revisit/control-1，previous 为上面的进程数对照目录
+python -m four.dispatch_inputs "$runs" "$previous" "$build" "$work/inputs"
+python -m four.dispatch_build "$build" "$work/trace" trace
+python -m four.dispatch_build "$build" "$work/checked" checked
+python -m four.dispatch_probe "$build" "$work" "$previous" "$work/nine"
+mkdir -p "$results/task-coverage"
+cp "$work/nine"/{plan.json,evidence.json,coverage.npz} "$results/task-coverage/"
+python four/audit_dispatch.py "$results/task-coverage" --previous "$previous" --write
+python -m four.dispatch_snapshots "$build" "$work" "$previous" "$work/seven" "$results/snapshot-coverage"
+python four/audit_snapshots.py "$results/snapshot-coverage" --write
+```
+
+`trace` 记录每个径向面与波数对的任务进入次数，用于定位。`checked` 在每次调用进入并行区前重置就绪标志，核查应算任务一次、域外任务零次，出错时中断进程组。可在独立目录中调用这个 `qlk_repeat` 检验新生成数据。完成计数不会检查根是否收敛，也不能替代时间网格和物理设置的验证。两条 `audit` 命令去掉 `--write` 即为只读复查。
