@@ -733,3 +733,8 @@ python four/correction_direction.py "$results/later_calibration" "$work/directio
 以相邻功率直线为原点，记参考相对它的偏离为 y，缩小修正相对它的偏离为 x。内积采用相同的逐时体积与 40 个输出的权重。平方误差变化为 ‖x‖² − 2〈x,y〉。两部分除以新旧 RMSE 之和得到对 RMSE 变化的贡献，再按时刻或单元相加。输出为 `directions.csv`、`time.csv`、`radial.csv`。
 
 若 x 不为零，`zero_crossing` 为 2〈x,y〉/‖x‖²，表示将已给出的修正再乘一个因子时，与功率直线同分的另一个根，内积为零时两根重合。只有该根为正时才存在优于直线的正因子。位于 0 和 1 之间时，现有修正过大。该数依赖目标真值，不能在预测时使用。
+
+### 在离线图册核对这些差异
+
+- 在基础模型、原生预测、`--offset-scores`、`--transfer-averages` 之外，传入 `--later-calibration "$results/later_calibration"` 可对照 128 步启动下的四种后段上限。图册会核对两个 1 秒档案的对照，分别显示原生、功率直线和训练锚点修正的逐时误差。三功率均值按功率等权，不包含验证功率。
+- 生成[热源位置组合包](LOCATION_BUNDLE.zh-CN.md)后，可在 `--matched-fit` 的完整平均模型包之外传入 `--location-study "$results/location-study"`。核对全部 18 份权重与 14 组数值输入。相互作用曲线先按同一背景求热源移位造成的响应，再减去对照背景的响应。曲线可以切换第 2 秒和第 4 秒，表中绝对误差和相互作用均用两个时刻。这里不使用七功率的输出校正。

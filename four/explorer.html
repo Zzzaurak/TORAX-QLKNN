@@ -171,9 +171,19 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 #laterChoices .btnline{min-width:58px;padding-inline:7px}
 #laterPoint{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px}
 #later .choices{margin:8px 0}
+#location .inputs{display:grid;grid-template-columns:1.32fr 1.49fr 1fr .85fr .9fr}
+#location .inputs label,#location .inputs select{width:100%;min-width:0}
+#location table{table-layout:fixed}
+#location :is(th,td){padding:8px 4px;white-space:normal;overflow-wrap:anywhere}
+#location .btnline{padding-inline:7px}
+#locationRead,#locationNote{overflow-wrap:anywhere}
+@media(max-width:1000px){
+  #location .inputs{grid-template-columns:1fr 1fr 1fr}
+  #location .inputs label:nth-child(2){grid-column:span 2}
+}
 @media(min-width:740px){
-  #tabs:has(#laterTab:not([hidden])){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
-  #tabs:has(#laterTab:not([hidden])) button{padding-inline:3px}
+  #tabs:has(:is(#laterTab,#locationTab):not([hidden])){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+  #tabs:has(:is(#laterTab,#locationTab):not([hidden])) button{padding-inline:3px}
 }
 @media(max-width:880px){
   #later .inputs{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -184,12 +194,20 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
   #later :is(th,td){font-size:12px;padding:7px 2px}
   #laterChoices .btnline{font-size:12px;padding-inline:3px}
   #later .scrub{gap:5px;font-size:13px}
+  #location .inputs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #location .inputs label:nth-child(-n+2){grid-column:1/-1}
+  #location .inputs label:last-child{grid-column:1/-1}
+  #location .sheet{padding:12px 9px}
+  #location :is(th,td){padding:8px 2px;font-size:12px}
+  #locationRows :is(td,th):first-child{width:26%}
+  #location .btnline{padding-inline:3px;font-size:12px}
+  #location .scrub{gap:5px;font-size:13px}
 }
 </style>
 <header>
 <div><div class="eyebrow">TORAX　/　QLKNN 7_11　/　QuaLiKiz 2.8.7</div>
 <h1>温度与密度的预测误差</h1></div>
-<div class="small">模拟时长 80 秒　·　每 2 秒评分　·　5 个配对顺序</div>
+<div class="small">主实验 80 秒　·　每 2 秒评分　·　5 个配对顺序</div>
 </header>
 <main>
 <nav id="tabs" aria-label="实验主题">
@@ -204,6 +222,7 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 <button data-for="later" id="laterTab" aria-pressed="false" hidden>限步与校正</button>
 <button data-for="jointFit" id="fitTab" aria-pressed="false" hidden>三因素交叉</button>
 <button data-for="response" id="responseTab" aria-pressed="false" hidden>加热响应</button>
+<button data-for="location" id="locationTab" aria-pressed="false" hidden>热源位置</button>
 </nav>
 <section id="trajectory">
 <div class="inputs">
@@ -498,6 +517,36 @@ div[hidden],section[hidden]{display:none!important} .titleRow{padding-bottom:9px
 </div>
 <article class="sheet pad"><h2 id="respCompareTitle"></h2><p>每种训练方法都采用五个顺序平均后的一份权重。点击网络名可以切换上方曲线。这里评价给定初态后两秒内的变化。</p>
 <div id="respRows"></div></article>
+</section>
+<section id="location" hidden>
+<div class="inputs">
+ <label>比较背景<select id="locationPair"></select></label>
+ <label>输运模型<select id="locationModel"></select></label>
+ <label>参考网格<select id="locationLevel"><option value="2">L2 · 462 步</option><option value="1">L1 · 231 步</option></select></label>
+ <label>径向曲线时刻<select id="locationTime"><option value="0">第 2 秒</option><option value="1">第 4 秒</option></select></label>
+ <label>物理量<select id="locationField"><option value="1">电子温度</option><option value="0">离子温度</option><option value="2">电子密度</option></select></label>
+</div>
+<div class="band" id="locationRead" aria-live="polite"></div>
+<div class="group">
+ <article class="sheet">
+  <h2 id="locationTitle"></h2>
+  <p id="locationMeaning"></p>
+  <div class="legend" id="locationLegend"></div>
+  <div class="chart linkPlot" id="locationChart"></div>
+  <div class="scrub"><label for="locationRadius">归一化半径</label><input id="locationRadius" type="range" min="0" max="15" step="1" value="0"><output id="locationPoint" for="locationRadius"></output></div>
+  <p id="locationValues"></p>
+ </article>
+ <article class="sheet">
+  <h2>热源移位与背景的相互作用</h2>
+  <p>在两个背景中分别用移位后的结果减去原位置，再把两份差值相减。假设热源移位的影响与背景无关，会得到零。</p>
+  <div id="locationEffects"></div><p id="locationNote"></p>
+ </article>
+</div>
+<article class="sheet pad">
+ <h2>六项组合的绝对剖面误差</h2>
+ <p id="locationScope"></p><div id="locationRows"></div>
+ <p>“沿用”直接使用仅移动热源时的细参考。“校正”把同一设置的参考减预测，再加到各组合的原生预测上。只修正输出，不能改变求解过程。前两项的单因素见过，后四项的整类工况留出。</p>
+</article>
 </section>
 </main>
 <footer>TORAX 2.0.0　·　QLKNN 7_11　·　物理量单位为 keV 和 10¹⁹ m⁻³　·　所有误差均越小越好</footer>
@@ -1204,7 +1253,7 @@ function renderLater(){
  const linear=score(power,'linear'),shrink=score(power,'shrink'),raw=score(power,'raw');
  const delta=shrink-linear;
  const lead=model==='avgA'?'A 平均':model;
- const summary=delta===0?'与直线相同':(delta<0?'低于':'高于')+'直线 '+pct(Math.abs(delta)/linear);
+ const summary=delta===0?'与直线相同':!linear?'直线误差为零':(delta<0?'低于':'高于')+'直线 '+pct(Math.abs(delta)/linear);
  $('laterRead').textContent=lead+'，'+power+' MW，后段上限 '+d.limits[cap]+' 秒。原生'+fields[m]+'误差 '+shown(raw)+' '+unit+'，缩小修正后 '+shown(shrink)+' '+unit+'，'+summary+'。';
  const mark=+$('laterTime').value/2-1;
  const title=power+' MW 的'+fields[m]+'误差（'+unit+'）';
@@ -1242,8 +1291,74 @@ function renderLater(){
 }
 prepareLater();
 
+const backgrounds={control:'20 MW 对照',wave:'变功率',width:'热源宽度',current:'慢电流',boundary:'密度边界',jprofile:'电流剖面初值',circular:'圆截面'};
+const locationModel=k=>({reference0:'A 等权 · 首顺序',primary0:'D 加投影 · 首顺序'})[k]||responseName(k);
+function prepareLocation(){
+ if(!D.location)return;
+ $('locationTab').hidden=false;
+ const items=D.location.pairs.map(([x,y])=>[x+'/'+y,backgrounds[x]+' 减 '+backgrounds[y]]);
+ choose('locationPair',Object.fromEntries(items),'circular/jprofile');
+ choose('locationModel',Object.fromEntries(D.location.models.map(k=>[k,k+' · '+locationModel(k)])),'OldOld');
+ $('locationRadius').oninput=renderLocation;
+}
+
+function renderLocation(){
+ const bank=D.location,pair=$('locationPair').value,k=$('locationModel').value;
+ const [a,b]=pair.split('/'),n=+$('locationTime').value,m=+$('locationField').value;
+ const level=$('locationLevel').value,field=['ti','te','ne'][m],unit=units[m];
+ const block=bank.plots[pair],ref=block.reference[level][n][m],network=block.forecasts[k]?.[n][m];
+ const item=bank.effects[[pair,level,k,field].join('/')];
+ const i=+$('locationRadius').value,label=fields[m],current=bank.rho[i];
+ const curves=[{y:ref,c:'a',point:true,size:2.7}];
+ if(network)curves.push({y:network,c:'b',dash:true});
+ const scale=Math.max(1e-12,...curves.flatMap(s=>s.y.map(Math.abs)));
+ const decimals=Math.min(8,Math.max(2,Math.ceil(1.4-Math.log10(scale))));
+ const title=(n+1)*2+' 秒的'+label+'相互作用（'+unit+'）';
+ $('locationTitle').textContent=title;
+ $('locationMeaning').textContent='加热中心从约 0.1274 移至 0.32。图中显示'+backgrounds[a]+'的移位响应减去'+backgrounds[b]+'的移位响应。';
+ legend('locationLegend',[['a','QuaLiKiz 参考'],['b',network?'原生预测':'预测缺失',true]]);
+ plot('locationChart',bank.rho,curves,{title,mark:i,dec:decimals,left:Math.min(83,30+decimals*7),
+     ticks:[0,4,8,12,15].map(j=>bank.rho[j]),pick:j=>{
+       $('locationRadius').value=String(j);renderLocation();
+     }});
+ $('locationPoint').textContent=fmt(current,2);
+ $('locationValues').textContent='参考 '+fmt(ref[i],6)+' '+unit+'，'+(network?'预测 '+fmt(network[i],6)+' '+unit:'此模型未完成两组预测')+'。';
+ const keys=['standard','displaced'].flatMap(t=>[a,b].map(c=>t+'/'+c));
+ const peak=Math.max(...keys.map(key=>bank.quality[key][0]));
+ const pass=keys.every(key=>bank.quality[key][1]);
+ const note=pass?'四条参考轨迹通过时间网格检查':'包含时间网格超限的轨迹';
+ const levelNote=item?.signal>0&&item.grid>=item.signal?'。网格差不小于信号，不宜按此排名':'';
+ const sign=!item?.signal?'参考信号为零':item.error<item.signal?'误差小于零响应基线':'误差不小于零响应基线';
+ $('locationRead').textContent=(item?locationModel(k)+'，两帧合计误差 '+fmt(item.error,6)+' '+unit+'，'+sign+'。':'未得到完整预测。')+note+'，最大差 '+fmt(peak*100,3)+'%'+levelNote+'。';
+ table('locationEffects',['第 2、4 秒合计','数值'],[
+    [false,'参考信号',fmt(item?.signal,6)],[false,'预测信号',fmt(item?.prediction,6)],
+    [true,'预测误差',fmt(item?.error,6)],[false,'两网格信号差',fmt(item?.grid,6)],
+    [false,'误差与参考之比',fmt(item?.relative,3)],[false,'沿参考方向增益',fmt(item?.gain,3)]
+ ]);
+ $('locationNote').textContent='前四行用 '+unit+'。误差比小于 1 表示优于零响应。增益为负表示沿参考方向反向，接近零的信号不算比值。';
+ const names=Object.keys(backgrounds).filter(c=>c!=='control');
+ const val=(c,model,kind)=>{
+   const r=bank.profiles[[c,level,model,kind].join('/')];
+   return r&&!r.positive?'非正值':fmt(r?.values[m],6);
+ };
+ $('locationScope').textContent='各行均移动热源并改变一项输入。按第 2、4 秒合计'+label+' RMSE，单位 '+unit+'。星号表示移位组合的时间网格超限。';
+ table('locationRows',['背景','原生','沿用','校正'],names.map(c=>[
+    a===c,'',val(c,k,'raw'),val(c,'location','static'),val(c,k,'corrected')
+ ]));
+ $('locationRows').querySelectorAll('tbody tr').forEach((tr,j)=>{
+   const key=names[j];
+   const text=backgrounds[key]+(bank.quality['displaced/'+key][1]?'':' *');
+   tr.cells[0].append(btn(text,key,a,next=>{
+     $('locationPair').value=next+'/'+({circular:'jprofile',current:'boundary'}[next]||'control');
+     renderLocation();$('location').scrollIntoView({block:'start'});$('locationPair').focus({preventScroll:true});
+   },'btnline'));
+ });
+}
+prepareLocation();
+
 function draw(){
  if(page==='later')renderLater();
+ if(page==='location')renderLocation();
  if(page==='jointFit')renderFit();
  if(page==='response')renderResponse();
  if(page==='native')displayNative();
