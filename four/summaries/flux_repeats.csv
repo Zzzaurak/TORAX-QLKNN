@@ -1,0 +1,8 @@
+comparison,ranks,scans,identical,flagged,max_relative
+level1,6,168,146,22,0.013467369114298
+level1,12,242,242,0,0
+level2,12,410,410,0,0
+same,mixed,36,32,4,0.012400045219363
+order,mixed,36,36,0,0
+ranks,mixed,54,50,4,0.012403349242748
+schedule,mixed,54,50,4,0.012403349242748
